@@ -40,7 +40,7 @@ def test_measurement_clicks_create_complete_measurement(window, qapp):
 
 
 def test_grid_controls_update_grid_and_status(window):
-    controls = window.actions.grid_controls
+    controls = window.actions.top_toolbar.grid_controls
 
     controls.spacing_requested.emit(25.0)
     assert window.background_map.grid_spacing == 25.0

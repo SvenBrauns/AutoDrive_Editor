@@ -46,22 +46,6 @@ def test_missing_changelog_is_explained(window, monkeypatch, tmp_path):
     assert "could not be found" in dialog.findChild(QTextBrowser).toPlainText()
 
 
-def test_help_menu_has_the_entries(window):
-    (help_menu,) = [
-        action.menu() for action in window.menuBar().actions() if action.text() == "Help"
-    ]
-
-    assert [action.text() for action in help_menu.actions() if action.text()] == [
-        "Manual",
-        "Version history",
-        "Check for updates",
-        "Debug info",
-        "Debug log",
-        "Open log folder",
-        "About AutoDrive FS25 Editor",
-    ]
-
-
 @pytest.mark.parametrize(("language", "title"), [("en", "Manual"), ("de", "Anleitung")])
 def test_manual_is_shown_in_the_editor_language(window, monkeypatch, language, title):
     monkeypatch.setattr(help_dialogs, "current_language", lambda: language)

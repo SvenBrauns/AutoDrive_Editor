@@ -1035,7 +1035,7 @@ class MainWindow(QMainWindow):
     def _create_grid_coordinator(self):
         self.grid_coordinator = GridCoordinator(
             background_map=self.background_map,
-            grid_controls=self.actions.grid_controls,
+            grid_controls=self.actions.top_toolbar.grid_controls,
             parent=self,
         )
 
@@ -1266,10 +1266,10 @@ class MainWindow(QMainWindow):
 
         self.actions.reset_rotation_action.setEnabled(rotation_active)
 
-        self.actions.rotation_controls.set_rotation_angle(rotation_angle)
+        self.actions.top_toolbar.rotation_controls.set_rotation_angle(rotation_angle)
 
     def _handle_rotation_step_changed(self, rotation_step: float):
-        self.actions.rotation_controls.set_rotation_step(rotation_step)
+        self.actions.top_toolbar.rotation_controls.set_rotation_step(rotation_step)
 
     def _handle_autodrive_data_loaded(self, autodrive_data):
         # Edits of the previous data cannot be undone on new data.

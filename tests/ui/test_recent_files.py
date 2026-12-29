@@ -23,7 +23,7 @@ def open_xml(window, monkeypatch):
 
 
 def menu_texts(window):
-    window.actions.fill_recent_menu()
+    window.actions.recent_menu.aboutToShow.emit()
     return [action.text() for action in window.actions.recent_menu.actions() if action.text()]
 
 
@@ -34,7 +34,7 @@ def test_opened_xml_is_listed_in_the_menu(window, write_xml, open_xml):
 
 
 def test_empty_list_shows_a_disabled_hint(window):
-    window.actions.fill_recent_menu()
+    window.actions.recent_menu.aboutToShow.emit()
     actions = [action for action in window.actions.recent_menu.actions() if action.text()]
 
     assert [(action.text(), action.isEnabled()) for action in actions] == [

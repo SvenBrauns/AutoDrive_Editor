@@ -57,7 +57,7 @@ def test_without_snapping_positions_are_free(snap_window):
 
 
 def test_snap_button_is_independent_of_the_grid(snap_window):
-    controls = snap_window.actions.grid_controls
+    controls = snap_window.actions.top_toolbar.grid_controls
     assert controls.isChecked()
     assert snap_window.actions.grid_snap_action.shortcut().toString() == "S"
 
@@ -69,7 +69,7 @@ def test_snap_button_is_independent_of_the_grid(snap_window):
 
 
 def test_grid_button_toggles_grid(snap_window):
-    controls = snap_window.actions.grid_controls
+    controls = snap_window.actions.top_toolbar.grid_controls
 
     controls.click()
 
