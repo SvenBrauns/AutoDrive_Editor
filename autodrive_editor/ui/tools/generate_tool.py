@@ -15,6 +15,7 @@ class GenerateTask(Enum):
     STATIONS = "stations"
     BUNKER_SILOS = "bunker_silos"
     ROADS = "roads"
+    FIELD_RING = "field_ring"
 
     @property
     def display_name(self) -> str:
@@ -25,6 +26,7 @@ class GenerateTask(Enum):
             GenerateTask.STATIONS: tr("Stations"),
             GenerateTask.BUNKER_SILOS: tr("Bunker silos"),
             GenerateTask.ROADS: tr("Roads"),
+            GenerateTask.FIELD_RING: tr("Field ring"),
         }[self]
 
 

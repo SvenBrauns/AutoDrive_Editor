@@ -1,5 +1,6 @@
 from PySide6.QtGui import QAction
 
+from autodrive_editor.editing.fields.field_ring import FieldRingOptions
 from autodrive_editor.editing.junctions.junction import Stem
 from autodrive_editor.editing.junctions.junction_box import Style
 from autodrive_editor.editing.operations.road_network import RoadMode, RoadSettings
@@ -66,3 +67,20 @@ def test_road_options_report_the_settings_and_create_only_for_the_whole_map(qapp
     assert creates == [True]
     assert changes[-1] == RoadSettings(RoadMode.BOX, replace=True)
     assert not widget.create_roads_button.isEnabled()
+
+
+def test_field_ring_options_report_the_settings(qapp):
+    ring = FieldRingOptions(offset=-3, spacing=8)
+    widget = GenerateOptionsWidget(
+        task_actions(), GenerateTask.FIELD_RING, Stem.AUTO, 5.5, field_ring=ring
+    )
+    changes = []
+    widget.field_ring_options_changed.connect(changes.append)
+
+    assert not widget.ring_options.isHidden()
+    assert widget.field_ring_options == ring
+
+    widget.ring_offset_box.setValue(4.5)
+    widget.ring_direction_box.setCurrentIndex(widget.ring_direction_box.findData(True))
+
+    assert changes[-1] == FieldRingOptions(offset=4.5, clockwise=True, spacing=8)

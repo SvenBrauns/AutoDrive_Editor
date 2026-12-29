@@ -1,9 +1,11 @@
+import dataclasses
 from collections.abc import Callable
 
 from PySide6.QtCore import QEventLoop, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 
 from autodrive_editor.editing.operations.bunker_silos import BunkerSiloOperation
+from autodrive_editor.editing.operations.field_ring import FieldRingOperation
 from autodrive_editor.editing.operations.find_route import FindRouteOperation
 from autodrive_editor.editing.operations.junction import JunctionOperation
 from autodrive_editor.editing.operations.move_nodes import MoveNodesOperation
@@ -31,6 +33,7 @@ from autodrive_editor.ui.map_view.map_view import MapView
 from autodrive_editor.ui.panels.generate_options import GenerateOptionsWidget
 from autodrive_editor.ui.planning_controller import PlanningController
 from autodrive_editor.ui.tools.area_pick_tool import AreaPickTool
+from autodrive_editor.ui.tools.field_ring_tool import FieldRingTool
 from autodrive_editor.ui.tools.find_route_tool import FindRouteTool
 from autodrive_editor.ui.tools.generate_tool import GenerateTask, GenerateTool
 from autodrive_editor.ui.tools.junction_tool import JunctionTool
@@ -69,6 +72,7 @@ class GeneratorController(QObject):
         bunker_silos: BunkerSiloOperation,
         stations: StationOperation,
         roads: RoadNetworkOperation,
+        field_ring: FieldRingOperation,
     ):
         super().__init__(window)
 
@@ -84,6 +88,7 @@ class GeneratorController(QObject):
         self.find_route = find_route
         self.junction = junction
         self.roads = roads
+        self.field_ring = field_ring
 
         # The Roads task is active, so its traffic lanes are shown.
         self._roads_shown = False
@@ -159,6 +164,12 @@ class GeneratorController(QObject):
             hint=self._roads_hint,
             is_target=lambda view_position: self._road_at(view_position) is not None,
         )
+        field_ring_tool = FieldRingTool(
+            self.view,
+            self.field_ring,
+            color_provider=lambda: renderer.display_style.regular_connection_color,
+            z_value=display_style.selected_node_z + 1,
+        )
         self.tool = GenerateTool(
             self.view,
             {
@@ -168,6 +179,7 @@ class GeneratorController(QObject):
                 GenerateTask.STATIONS: station_tool,
                 GenerateTask.BUNKER_SILOS: silo_tool,
                 GenerateTask.ROADS: roads_tool,
+                GenerateTask.FIELD_RING: field_ring_tool,
             },
             start_planning=lambda: self.planning.start_plan(),
         )
@@ -176,12 +188,16 @@ class GeneratorController(QObject):
         """The Generate tool's options bar widget, with the task buttons of the actions."""
 
         self.actions = actions
+        self.field_ring.options = dataclasses.replace(
+            self.field_ring.options, spacing=self.settings.generator_spacing
+        )
         self.options = GenerateOptionsWidget(
             actions.generate_task_actions,
             self.tool.task,
             *self.settings.junction_stem,
             self.settings.junction_style,
             self.roads.settings,
+            self.field_ring.options,
         )
         actions.show_generate_task(self.tool.task)
         self.options.stem_changed.connect(self.settings.set_junction_stem)
@@ -192,6 +208,9 @@ class GeneratorController(QObject):
             lambda settings: setattr(self.roads, "settings", settings)
         )
         self.options.create_roads_requested.connect(self._create_roads)
+        self.options.field_ring_options_changed.connect(
+            lambda options: setattr(self.field_ring, "options", options)
+        )
 
         return self.options
 

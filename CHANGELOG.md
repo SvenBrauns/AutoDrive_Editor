@@ -1,5 +1,9 @@
 # Version history
 
+## Unreleased
+
+- `Generate → Field ring`: click a field to create a one-way ring along its edge, with an offset into the field or outside it, direction, node spacing and node type. The fields come from the savegame, so changes made in the game count; without one, from the imported map
+
 ## 2.1.0
 
 - `Edit → Vehicle parking positions…`: the vehicles and implements of the savegame with their shop picture and parking marker, chosen from a searchable marker list. With the companion mod (1.1.0) in the running game, otherwise in `vehicles.xml`

@@ -158,6 +158,7 @@ def test_menu_entry_and_button_pick_the_same_task(window):
         "Stations",
         "Bunker silos",
         "Roads",
+        "Field ring",
         "Building types…",
     ]
 

@@ -24,6 +24,7 @@ from autodrive_editor.editing.operations.connect_nodes import ConnectNodesOperat
 from autodrive_editor.editing.operations.create_nodes import CreateNodesOperation
 from autodrive_editor.editing.operations.create_path import CreatePathOperation
 from autodrive_editor.editing.operations.delete_nodes import DeleteNodesOperation
+from autodrive_editor.editing.operations.field_ring import FieldRingOperation
 from autodrive_editor.editing.operations.find_route import FindRouteOperation
 from autodrive_editor.editing.operations.junction import JunctionOperation
 from autodrive_editor.editing.operations.markers import MarkerOperation
@@ -631,6 +632,15 @@ class MainWindow(QMainWindow):
         )
         self.road_network_operation.places_found.connect(self._show_road_places)
 
+        self.field_ring_operation = FieldRingOperation(
+            context,
+            savegame_provider=lambda: self.project_coordinator.savegame_folder(),
+            costmap_provider=lambda: self.scene_renderer.costmap,
+            map_fields_provider=lambda: self.background_map.fields,
+            height_for_new_node=self.create_nodes_operation.height_for_new_node,
+            parent=self,
+        )
+
         self.edit_operations = [
             self.move_nodes_operation,
             self.delete_nodes_operation,
@@ -652,6 +662,7 @@ class MainWindow(QMainWindow):
             self.find_route_operation,
             self.junction_operation,
             self.road_network_operation,
+            self.field_ring_operation,
         ]
 
     def _create_project_coordinator(self):
@@ -747,6 +758,7 @@ class MainWindow(QMainWindow):
             bunker_silos=self.bunker_silo_operation,
             stations=self.station_operation,
             roads=self.road_network_operation,
+            field_ring=self.field_ring_operation,
         )
         self.view.register_tool(InteractionMode.GENERATE, self.generators.tool)
 

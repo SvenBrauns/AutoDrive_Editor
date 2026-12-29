@@ -21,6 +21,7 @@ Edit [AutoDrive](https://github.com/Stephan-S/FS25_AutoDrive) route networks for
   - **Routes:** click waypoints and get a drivable route over the savegame's drivability map, with your curve radius and vehicle width.
   - **Roads:** AutoDrive roads along the map's own traffic lanes, for a clicked road, a box or the whole map, joined to the roads you have.
   - **Parking spots** in sheds and **lanes in bunker silos**, with markers, for one building or many at once.
+  - **Field rings:** a one-way ring along the edge of a field, inside or outside it, for the fields as they are in your savegame.
 - **Planning mode.** Edit with every tool, then apply the plan as one undo step or throw it away. Changed nodes are marked on the map.
 - **Game picture.** The companion mod renders the map from above in the running game: your yards, roads and buildings as they really are, as the editor's background.
 - **Reload in the game.** With the companion mod [`FS25_AutoDriveEditorLink`](https://github.com/SvenBrauns/FS25_AutoDriveEditorLink/releases/latest), Save reloads the network in the running game. No restart needed, and vehicles keep their targets and parking positions.

@@ -21,6 +21,7 @@
   - **Routen:** Wegpunkte anklicken und eine befahrbare Route über die Befahrbarkeitskarte des Savegames bekommen, mit eigenem Kurvenradius und eigener Fahrzeugbreite.
   - **Straßen:** AutoDrive-Straßen entlang der Verkehrsspuren der Karte, für eine angeklickte Straße, einen Rahmen oder die ganze Karte, verbunden mit den vorhandenen Straßen.
   - **Parkplätze** in Hallen und **Spuren in Fahrsilos**, mit Markern, für ein Gebäude oder viele auf einmal.
+  - **Feldringe:** ein Einbahn-Ring entlang eines Feldrandes, innen oder außen, für die Felder, wie sie in deinem Savegame sind.
 - **Planungsmodus.** Mit jedem Werkzeug bearbeiten, dann den Plan als einen Rückgängig-Schritt übernehmen oder verwerfen. Geänderte Nodes sind auf der Karte markiert.
 - **Spielbild.** Der Begleit-Mod zeichnet die Karte im laufenden Spiel von oben: Höfe, Straßen und Gebäude, wie sie wirklich sind, als Hintergrund im Editor.
 - **Neu laden im Spiel.** Mit dem Begleit-Mod [`FS25_AutoDriveEditorLink`](https://github.com/SvenBrauns/FS25_AutoDriveEditorLink/releases/latest) lädt Speichern das Netz im laufenden Spiel neu. Kein Neustart nötig, und die Fahrzeuge behalten ihre Ziele und Parkpositionen.

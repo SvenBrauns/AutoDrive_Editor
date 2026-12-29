@@ -212,6 +212,7 @@ Press `G` and choose a task in the options bar (or in the `Generate` menu). The 
 | [Roads](#roads) | AutoDrive roads along the map's traffic lanes | a savegame |
 | [Parking spots](#parking-spots) | parking spots with markers in sheds | a savegame |
 | [Bunker silos](#bunker-silos) | lanes with markers in bunker silos | a savegame |
+| [Field ring](#field-ring) | a one-way ring along the edge of a field | a savegame or an imported map |
 
 Curve radius, node spacing, vehicle width and the marker patterns are set under `File → Settings → Generators`.
 
@@ -385,6 +386,28 @@ The dialog starts from the silo's own layout:
 - **Silo** (with several silos): which silo the views show.
 
 Rows of neighbouring silos share one entry and one exit line, as for sheds. Templates are kept per silo type.
+
+### Field ring
+
+Creates a one-way ring along the edge of a field.
+
+1. Choose the task **Field ring** and set the options.
+2. Point at a field: its ring is shown as a dashed line.
+3. Click to create it, as one undo step.
+4. Connect the ring to the network, e.g. with the Connect tool.
+
+| Option | Meaning |
+| --- | --- |
+| Offset | Distance from the field edge: negative into the field (default -1.7 m), positive outside it |
+| Direction | Counterclockwise (default) or clockwise |
+| Spacing | Largest spacing of the nodes, at first the one from the settings; in bends they are closer |
+| Node type | Subprio (default) or Regular |
+
+**Changed fields.** The fields are read from the savegame, so merged, enlarged, new and removed fields are as in the game when it was last saved. After changing a field, save in the game; the editor reads the fields again by itself. Fields that touch count as one. Without a savegame, the outlines of the imported map are used, which don't have such changes; the status bar says so.
+
+Corners are rounded with a radius of 6 m. Parts of a field narrower than about 12 m plus the offset get no ring, so a field with a narrow middle can get two. Obstacles are not checked: with a positive offset, look for fences, trees and ditches beside the field.
+
+> **Note:** Clicking a field twice creates the ring twice.
 
 ## The map underneath
 

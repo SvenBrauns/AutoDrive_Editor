@@ -10,16 +10,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from autodrive_editor.editing.fields.field_ring import FieldRingOptions
 from autodrive_editor.editing.junctions.junction import Stem
 from autodrive_editor.editing.junctions.junction_box import Style
 from autodrive_editor.editing.operations.road_network import RoadLanes, RoadMode, RoadSettings
 from autodrive_editor.i18n import tr
+from autodrive_editor.model.autodrive_data import REGULAR_FLAG, SUBPRIO_FLAG
 from autodrive_editor.ui.tools.generate_tool import GenerateTask
 
 
 class GenerateOptionsWidget(QWidget):
     """The task buttons of the Generate tool in the options bar, the Route task's waypoint buttons,
-    the Junction task's options and the Roads task's options, each shown only for its task."""
+    and the options of the Junction, Roads and Field ring tasks, each shown only for its task."""
 
     TASK_ICON_SIZE = QSize(24, 24)
 
@@ -33,6 +35,8 @@ class GenerateOptionsWidget(QWidget):
     # The Roads task's settings (RoadSettings) and its Create button (whole map).
     road_settings_changed = Signal(object)
     create_roads_requested = Signal()
+    # The Field ring task's options (FieldRingOptions).
+    field_ring_options_changed = Signal(object)
 
     def __init__(
         self,
@@ -42,6 +46,7 @@ class GenerateOptionsWidget(QWidget):
         gap: float,
         style: Style = Style.BOX,
         roads: RoadSettings | None = None,
+        field_ring: FieldRingOptions | None = None,
         parent=None,
     ):
         super().__init__(parent)
@@ -168,6 +173,8 @@ class GenerateOptionsWidget(QWidget):
         layout.addWidget(self.junction_options)
         layout.addSpacing(8)
         layout.addWidget(self.road_options)
+        layout.addSpacing(8)
+        layout.addWidget(self._create_field_ring_options(field_ring or FieldRingOptions()))
         layout.addStretch(1)
         self.set_task(task)
         self._update_create_button()
@@ -184,6 +191,68 @@ class GenerateOptionsWidget(QWidget):
         self.junction_options.setHidden(task != GenerateTask.JUNCTION)
         self.route_options.setHidden(task != GenerateTask.ROUTE)
         self.road_options.setHidden(task != GenerateTask.ROADS)
+        self.ring_options.setHidden(task != GenerateTask.FIELD_RING)
+
+    @property
+    def field_ring_options(self) -> FieldRingOptions:
+        return FieldRingOptions(
+            offset=self.ring_offset_box.value(),
+            clockwise=self.ring_direction_box.currentData(),
+            spacing=self.ring_spacing_box.value(),
+            flag=self.ring_flag_box.currentData(),
+        )
+
+    def _create_field_ring_options(self, options: FieldRingOptions) -> QWidget:
+        self.ring_options = QWidget(self)
+        row = QHBoxLayout(self.ring_options)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.ring_offset_box = QDoubleSpinBox(self.ring_options)
+        self.ring_offset_box.setRange(-50.0, 50.0)
+        self.ring_offset_box.setToolTip(
+            tr("Distance from the field edge: negative into the field, positive outside it")
+        )
+        self.ring_spacing_box = QDoubleSpinBox(self.ring_options)
+        self.ring_spacing_box.setRange(1.0, 50.0)
+        self.ring_spacing_box.setToolTip(
+            tr("Largest spacing of the nodes; they are closer in bends")
+        )
+        self.ring_direction_box = self._choices(
+            ((False, tr("Counterclockwise")), (True, tr("Clockwise"))),
+            options.clockwise,
+            tr("Driving direction of the ring"),
+        )
+        self.ring_flag_box = self._choices(
+            ((REGULAR_FLAG, tr("Regular")), (SUBPRIO_FLAG, tr("Subprio"))),
+            options.flag,
+            tr("Type of the new nodes"),
+        )
+
+        for box, value in (
+            (self.ring_offset_box, options.offset),
+            (self.ring_spacing_box, options.spacing),
+        ):
+            box.setDecimals(1)
+            box.setSingleStep(0.5)
+            box.setSuffix(" m")
+            box.setValue(value)
+            box.valueChanged.connect(self._emit_field_ring_options)
+
+        for box in (self.ring_direction_box, self.ring_flag_box):
+            box.currentIndexChanged.connect(self._emit_field_ring_options)
+
+        for title, widget in (
+            (tr("Offset:"), self.ring_offset_box),
+            (tr("Direction:"), self.ring_direction_box),
+            (tr("Spacing:"), self.ring_spacing_box),
+            (tr("Node type:"), self.ring_flag_box),
+        ):
+            row.addWidget(QLabel(title, self.ring_options))
+            row.addWidget(widget)
+
+        return self.ring_options
+
+    def _emit_field_ring_options(self):
+        self.field_ring_options_changed.emit(self.field_ring_options)
 
     def _choices(self, items, current, tool_tip: str) -> QComboBox:
         box = QComboBox(self.road_options)
