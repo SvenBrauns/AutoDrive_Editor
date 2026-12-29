@@ -7,7 +7,6 @@ give nothing.
 """
 
 import io
-import re
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
@@ -16,7 +15,7 @@ from pathlib import Path, PurePosixPath
 
 from PIL import Image
 
-_MODDIR = re.compile(r"^\$moddir\$([^/]+)/(.+)$")
+from autodrive_editor.file_io.game_files import GameFiles, locate
 
 
 @dataclass(frozen=True)
@@ -74,31 +73,8 @@ def _image(data: bytes | None) -> Image.Image | None:
 def _read(filename: str, install_path: Path | None, mods_path: Path | None) -> bytes | None:
     """The bytes of a game file, None if it is not found."""
 
-    filename = filename.replace("\\", "/")
-    mod = _MODDIR.match(filename)
-
     try:
-        if mod is not None:
-            return _read_mod_file(mods_path, mod.group(1), mod.group(2))
-
-        relative = filename.removeprefix("$")
-
-        if relative.startswith("data/") and install_path is not None:
-            return (install_path / relative).read_bytes()
+        with GameFiles(install_path, mods_path) as files:
+            return files.read(*locate(filename))
     except (OSError, KeyError, zipfile.BadZipFile):
-        pass
-
-    return None
-
-
-def _read_mod_file(mods_path: Path | None, mod: str, member: str) -> bytes | None:
-    if mods_path is None:
         return None
-
-    folder = mods_path / mod
-
-    if folder.is_dir():
-        return (folder / member).read_bytes()
-
-    with zipfile.ZipFile(mods_path / f"{mod}.zip") as archive:
-        return archive.read(member)

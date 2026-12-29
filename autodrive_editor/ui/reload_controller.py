@@ -65,11 +65,11 @@ class ReloadController(QObject):
         if status is None or not status.is_fresh(datetime.now()):
             # Without the mod a running game keeps its network; else the game loads this file.
             if not self._warn_without_mod(source.path):
-                self.project_coordinator.game_has_network()
+                self.project_coordinator.vehicle_markers.game_has_network()
             return
 
         if not check_game(link, savegame)[0]:
-            self.project_coordinator.game_has_network()
+            self.project_coordinator.vehicle_markers.game_has_network()
             return
 
         self._send(link, savegame)
@@ -105,7 +105,7 @@ class ReloadController(QObject):
             self.request_id,
             savegame.map_id,
             str(savegame.number),
-            self.project_coordinator.game_marker_numbers(),
+            self.project_coordinator.vehicle_markers.game_numbers(),
         )
 
         self.status_changed.emit(tr("Saved · reloading in game…"))
@@ -129,7 +129,7 @@ class ReloadController(QObject):
         elif result.status != "done" or result.reload is None:
             self._not_reloaded(result.message)
         else:
-            self.project_coordinator.game_has_network()
+            self.project_coordinator.vehicle_markers.game_has_network()
             self.status_changed.emit(
                 tr(
                     "Saved · reloaded in game ({nodes} nodes, {seconds} s)",

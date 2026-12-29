@@ -13,11 +13,12 @@ wrote it.
 """
 
 import html
-import os
 import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+
+from autodrive_editor.file_io.atomic_write import write_atomic
 
 # Vehicle start tags and their AutoDrive elements, in file order.
 _TAG = re.compile(r"<(vehicle|AutoDrive)\b[^>]*>")
@@ -107,7 +108,8 @@ def set_park_destinations(vehicles_path: Path, parks: dict[str, int | None]):
 
         return start + body + end
 
-    _write(vehicles_path, _VEHICLE_BLOCK.sub(replace_block, text))
+    text = _VEHICLE_BLOCK.sub(replace_block, text)
+    write_atomic(vehicles_path, text.encode("utf-8-sig"))
 
 
 def read_park_destinations(vehicles_path: Path) -> set[int]:
@@ -137,18 +139,9 @@ def renumber_vehicle_markers(vehicles_path: Path, new_numbers: dict[int, int | N
     new_text, affected = _renumber(text, new_numbers)
 
     if new_text != text:
-        _write(vehicles_path, new_text)
+        write_atomic(vehicles_path, new_text.encode("utf-8-sig"))
 
     return affected
-
-
-def _write(vehicles_path: Path, text: str):
-    temporary = vehicles_path.with_name(vehicles_path.name + ".tmp")
-
-    with open(temporary, "w", encoding="utf-8-sig", newline="") as file:
-        file.write(text)
-
-    os.replace(temporary, vehicles_path)
 
 
 def _renumber(text: str, new_numbers: dict[int, int | None]) -> tuple[str, list[str]]:

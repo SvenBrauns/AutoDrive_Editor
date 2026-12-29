@@ -11,10 +11,10 @@ Node ids are written without gaps from 1, in the order of the editor's
 ids; connections and markers are renumbered to match.
 """
 
-import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from autodrive_editor.file_io.atomic_write import write_atomic
 from autodrive_editor.file_io.autodrive_xml import ConfigFormat, ConfigSource
 from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
 
@@ -76,14 +76,10 @@ def write_route_export(data: AutoDriveData, path: Path):
 
 
 def write_xml(path: Path, root: ET.Element):
-    """Writes like the game does: UTF-8 with BOM and CRLF line ends. A
-    temporary file is replaced at the end, so a failed write keeps the old
-    file."""
+    """Writes like the game does: UTF-8 with BOM and CRLF line ends."""
 
     text = XML_DECLARATION + ET.tostring(root, encoding="unicode") + "\n"
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8-sig", newline="\r\n")
-    os.replace(temporary, path)
+    write_atomic(path, text.replace("\n", "\r\n").encode("utf-8-sig"))
 
 
 def _write_route_waypoints(

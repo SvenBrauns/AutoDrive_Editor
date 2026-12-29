@@ -316,7 +316,7 @@ class FileController(QObject):
         if not self.confirm_save():
             return False
 
-        vehicles = self.project_coordinator.vehicles_losing_markers()
+        vehicles = self.project_coordinator.vehicle_markers.vehicles_losing_markers()
 
         if vehicles and not self._ask_save_vehicle_targets(vehicles):
             return False

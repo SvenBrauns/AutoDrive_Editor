@@ -199,12 +199,7 @@ def _find_heightmap_file(archive: ModArchive, i3d_file: str) -> str | None:
                 filename = element.get("filename", "")
 
                 if filename.lower().endswith("dem.png"):
-                    # "$data/..." paths point into the game's data folder.
-                    if filename.startswith("$"):
-                        return archive.resolve(filename)
-
-                    relative = posixpath.join(posixpath.dirname(i3d_file), filename)
-                    return archive.resolve(posixpath.normpath(relative))
+                    return archive.resolve_from(i3d_file, filename)
 
             element.clear()
 
