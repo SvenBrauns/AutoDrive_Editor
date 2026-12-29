@@ -5,7 +5,6 @@ from drawing_helpers import ORANGE, RED, drawn_color
 from mouse_helpers import click, cursor_shape, drag, hover, view_pos
 from PySide6.QtCore import QPoint, Qt
 
-from autodrive_editor.editing.commands.create_node import CreateNodeCommand
 from autodrive_editor.editing.operations.create_nodes import CreateNodesOperation
 from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
 from autodrive_editor.ui.tools.interaction_mode import InteractionMode
@@ -16,40 +15,6 @@ EMPTY = (5, 20)
 
 
 # --- command ------------------------------------------------------------
-
-
-def test_command_adds_and_removes_node():
-    data = AutoDriveData()
-    command = CreateNodeCommand(data, 7, 1.5, 2.5, 3.5)
-
-    command.redo()
-    node = data.get_node(7)
-    assert (node.x, node.y, node.z, node.flag) == (1.5, 2.5, 3.5, 0)
-    assert node.incoming == node.outgoing == set()
-
-    command.undo()
-    assert 7 not in data.nodes
-
-
-def test_command_reports_added_and_removed_node():
-    data = AutoDriveData()
-    changes = []
-    command = CreateNodeCommand(data, 1, 0, 0, 0)
-    command.set_change_listener(changes.append)
-
-    command.redo()
-    command.undo()
-
-    assert changes[0].added_node_ids == {1}
-    assert changes[1].removed_node_ids == {1}
-
-
-def test_command_rejects_existing_id():
-    data = AutoDriveData()
-    data.add_node(NodeData(1, 0, 0, 0))
-
-    with pytest.raises(ValueError):
-        CreateNodeCommand(data, 1, 0, 0, 0)
 
 
 def test_next_id_follows_the_highest_id_even_with_gaps():

@@ -1,9 +1,10 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
 
 from PySide6.QtCore import QPoint, Signal
 
-from autodrive_editor.editing.commands.create_path import CreatePathCommand
+from autodrive_editor.editing.commands.add_route import AddRouteCommand
 from autodrive_editor.editing.edit_context import EditContext, EditOperation
 from autodrive_editor.editing.path_shapes import (
     PathOptions,
@@ -245,15 +246,11 @@ class CreatePathOperation(EditOperation):
             next_id += 1
 
         name = SHAPE_NAMES[self.shape]
+        state = CONNECTION_STATES[self.options.connection_type]
+        connections = [(a, b, state) for a, b in pairwise([start_id, *inner_ids, end_id])]
 
         self.edit_history.push(
-            CreatePathCommand(
-                COMMAND_TEXTS[self.shape],
-                autodrive_data,
-                [start_id, *inner_ids, end_id],
-                new_nodes,
-                CONNECTION_STATES[self.options.connection_type],
-            )
+            AddRouteCommand(COMMAND_TEXTS[self.shape], autodrive_data, new_nodes, connections)
         )
 
         self.status_changed.emit(

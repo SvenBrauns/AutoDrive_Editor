@@ -1,7 +1,7 @@
 import pytest
 
 from autodrive_editor.editing.clipboard import copy_nodes, nodes_for_paste
-from autodrive_editor.editing.commands.paste_nodes import PasteNodesCommand
+from autodrive_editor.editing.commands.add_route import AddRouteCommand
 from autodrive_editor.model.autodrive_data import AutoDriveData, MarkerData, MarkerGroup, NodeData
 
 
@@ -81,7 +81,7 @@ def test_paste_command_adds_and_undo_removes_everything(data):
     content = copy_nodes(data, {2, 3})
     content.markers[0].group = "Neu"
     nodes, markers = nodes_for_paste(content, data, (0, 100))
-    command = PasteNodesCommand(data, nodes, markers)
+    command = AddRouteCommand("Paste", data, nodes, [], markers)
 
     change = command.apply()
     assert set(data.nodes) == {1, 2, 3, 4, 5}

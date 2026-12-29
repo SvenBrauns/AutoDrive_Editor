@@ -101,6 +101,20 @@ class AppSettings:
         self.settings_path = settings_path
         self._settings = QSettings(str(settings_path), QSettings.Format.IniFormat)
 
+    def _store(self, key: str, value):
+        self._settings.setValue(key, value)
+        self._settings.sync()
+
+    def _json(self, key: str, empty):
+        """The stored JSON value; empty if it is missing, broken or of another type."""
+
+        try:
+            value = json.loads(self._settings.value(key, "null"))
+        except (TypeError, ValueError):
+            return empty
+
+        return value if isinstance(value, type(empty)) else empty
+
     @property
     def game_folder(self) -> GameFolder | None:
         value = self._settings.value(self.GAME_FOLDER_KEY, "")
@@ -108,12 +122,7 @@ class AppSettings:
         return GameFolder(value) if value else None
 
     def set_game_folder(self, path: str | Path | None):
-        if path:
-            self._settings.setValue(self.GAME_FOLDER_KEY, str(Path(path)))
-        else:
-            self._settings.remove(self.GAME_FOLDER_KEY)
-
-        self._settings.sync()
+        self._store(self.GAME_FOLDER_KEY, str(Path(path)) if path else "")
 
     @property
     def install_folder(self) -> GameInstallation | None:
@@ -122,20 +131,14 @@ class AppSettings:
         return GameInstallation(value) if value else None
 
     def set_install_folder(self, path: str | Path | None):
-        if path:
-            self._settings.setValue(self.INSTALL_FOLDER_KEY, str(Path(path)))
-        else:
-            self._settings.remove(self.INSTALL_FOLDER_KEY)
-
-        self._settings.sync()
+        self._store(self.INSTALL_FOLDER_KEY, str(Path(path)) if path else "")
 
     @property
     def marker_names_visible(self) -> bool:
         return self._settings.value(self.MARKER_NAMES_KEY, True, type=bool)
 
     def set_marker_names_visible(self, visible: bool):
-        self._settings.setValue(self.MARKER_NAMES_KEY, bool(visible))
-        self._settings.sync()
+        self._store(self.MARKER_NAMES_KEY, bool(visible))
 
     @property
     def background(self) -> Background:
@@ -151,8 +154,7 @@ class AppSettings:
             return Background.OVERVIEW
 
     def set_background(self, background: Background):
-        self._settings.setValue(self.BACKGROUND_KEY, Background(background).value)
-        self._settings.sync()
+        self._store(self.BACKGROUND_KEY, Background(background).value)
 
     @property
     def visibility(self) -> Visibility:
@@ -188,8 +190,7 @@ class AppSettings:
         )
 
     def set_autosave_minutes(self, minutes: int):
-        self._settings.setValue(self.AUTOSAVE_MINUTES_KEY, max(0, int(minutes)))
-        self._settings.sync()
+        self._store(self.AUTOSAVE_MINUTES_KEY, max(0, int(minutes)))
 
     @property
     def language(self) -> str:
@@ -200,8 +201,7 @@ class AppSettings:
         return value if value in LANGUAGES else system_language()
 
     def set_language(self, language: str):
-        self._settings.setValue(self.LANGUAGE_KEY, language)
-        self._settings.sync()
+        self._store(self.LANGUAGE_KEY, language)
 
     @property
     def theme(self) -> str:
@@ -212,8 +212,7 @@ class AppSettings:
         return value if value in self.THEMES else "system"
 
     def set_theme(self, theme: str):
-        self._settings.setValue(self.THEME_KEY, theme)
-        self._settings.sync()
+        self._store(self.THEME_KEY, theme)
 
     @property
     def check_updates(self) -> bool:
@@ -223,8 +222,7 @@ class AppSettings:
         return self._settings.value(self.CHECK_UPDATES_KEY, False, type=bool)
 
     def set_check_updates(self, enabled: bool):
-        self._settings.setValue(self.CHECK_UPDATES_KEY, bool(enabled))
-        self._settings.sync()
+        self._store(self.CHECK_UPDATES_KEY, bool(enabled))
 
     @property
     def debug_log(self) -> bool:
@@ -233,8 +231,7 @@ class AppSettings:
         return self._settings.value(self.DEBUG_LOG_KEY, False, type=bool)
 
     def set_debug_log(self, enabled: bool):
-        self._settings.setValue(self.DEBUG_LOG_KEY, bool(enabled))
-        self._settings.sync()
+        self._store(self.DEBUG_LOG_KEY, bool(enabled))
 
     @property
     def keep_paste_heights(self) -> bool:
@@ -243,8 +240,7 @@ class AppSettings:
         return self._settings.value(self.KEEP_PASTE_HEIGHTS_KEY, False, type=bool)
 
     def set_keep_paste_heights(self, keep: bool):
-        self._settings.setValue(self.KEEP_PASTE_HEIGHTS_KEY, bool(keep))
-        self._settings.sync()
+        self._store(self.KEEP_PASTE_HEIGHTS_KEY, bool(keep))
 
     @property
     def reopen_last(self) -> bool:
@@ -253,8 +249,7 @@ class AppSettings:
         return self._settings.value(self.REOPEN_LAST_KEY, True, type=bool)
 
     def set_reopen_last(self, enabled: bool):
-        self._settings.setValue(self.REOPEN_LAST_KEY, bool(enabled))
-        self._settings.sync()
+        self._store(self.REOPEN_LAST_KEY, bool(enabled))
 
     @property
     def shortcuts(self) -> dict[str, list[str]]:
@@ -262,23 +257,14 @@ class AppSettings:
         portable text, e.g. ["Ctrl+S"]. An empty list removes the shortcut.
         Actions that are not listed keep their default."""
 
-        try:
-            values = json.loads(self._settings.value(self.SHORTCUTS_KEY, "{}"))
-        except (TypeError, ValueError):
-            return {}
-
-        if not isinstance(values, dict):
-            return {}
-
         return {
             name: keys
-            for name, keys in values.items()
+            for name, keys in self._json(self.SHORTCUTS_KEY, {}).items()
             if isinstance(keys, list) and all(isinstance(key, str) for key in keys)
         }
 
     def set_shortcuts(self, shortcuts: dict[str, list[str]]):
-        self._settings.setValue(self.SHORTCUTS_KEY, json.dumps(shortcuts))
-        self._settings.sync()
+        self._store(self.SHORTCUTS_KEY, json.dumps(shortcuts))
 
     @property
     def path_options(self) -> PathOptions:
@@ -306,8 +292,7 @@ class AppSettings:
         self._settings.setValue(self.PATH_SPACING_KEY, float(options.spacing))
         self._settings.setValue(self.PATH_CONNECTION_KEY, options.connection_type.value)
         self._settings.setValue(self.PATH_FLAG_KEY, int(options.flag))
-        self._settings.setValue(self.PATH_CONTROL_POINTS_KEY, int(options.control_points))
-        self._settings.sync()
+        self._store(self.PATH_CONTROL_POINTS_KEY, int(options.control_points))
 
     @property
     def vehicle(self) -> Vehicle:
@@ -336,8 +321,7 @@ class AppSettings:
         return radius if radius > 0 else CURVE_RADIUS
 
     def set_curve_radius(self, radius: float):
-        self._settings.setValue(self.CURVE_RADIUS_KEY, float(radius))
-        self._settings.sync()
+        self._store(self.CURVE_RADIUS_KEY, float(radius))
 
     @property
     def generator_spacing(self) -> float:
@@ -349,8 +333,7 @@ class AppSettings:
         return spacing if spacing > 0 else default
 
     def set_generator_spacing(self, spacing: float):
-        self._settings.setValue(self.GENERATOR_SPACING_KEY, float(spacing))
-        self._settings.sync()
+        self._store(self.GENERATOR_SPACING_KEY, float(spacing))
 
     @property
     def station_settings(self) -> StationSettings:
@@ -377,25 +360,29 @@ class AppSettings:
     def marker_rules(self) -> dict[StopKind, MarkerRule]:
         """Name pattern and group of the generated markers per stop type."""
 
-        rules = default_marker_rules()
+        rules = self._pattern_pairs(self.MARKER_RULES_KEY, StopKind, pattern_problem)
 
-        try:
-            values = json.loads(self._settings.value(self.MARKER_RULES_KEY, "{}"))
-        except (TypeError, ValueError):
-            return rules
+        return default_marker_rules() | {kind: MarkerRule(*pair) for kind, pair in rules.items()}
 
-        for kind in StopKind:
-            value = values.get(kind.value) if isinstance(values, dict) else None
+    def _pattern_pairs(self, key: str, kinds, problem) -> dict:
+        """The stored name and group pattern per kind; pairs with a problem are left out."""
+
+        values = self._json(key, {})
+        pairs = {}
+
+        for kind in kinds:
+            value = values.get(kind.value)
 
             if (
                 isinstance(value, list)
                 and len(value) == 2
                 and all(isinstance(v, str) for v in value)
+                and problem(value[0]) is None
+                and problem(value[1], group=True) is None
             ):
-                if pattern_problem(value[0]) is None and pattern_problem(value[1], True) is None:
-                    rules[kind] = MarkerRule(*value)
+                pairs[kind] = tuple(value)
 
-        return rules
+        return pairs
 
     def set_marker_rules(self, rules: dict[StopKind, MarkerRule]):
         """Stores only the rules that differ from the defaults, so these follow the language."""
@@ -406,38 +393,19 @@ class AppSettings:
             for kind, rule in rules.items()
             if rule != defaults[kind]
         }
-        self._settings.setValue(self.MARKER_RULES_KEY, json.dumps(values))
-        self._settings.sync()
+        self._store(self.MARKER_RULES_KEY, json.dumps(values))
 
     @property
     def silo_patterns(self) -> dict[ParkingMode, tuple[str, str]]:
         """Marker name and group pattern of the bunker silo lanes per mode."""
 
-        patterns = dict(DEFAULT_PATTERNS)
-
-        try:
-            values = json.loads(self._settings.value(self.SILO_PATTERNS_KEY, "{}"))
-        except (TypeError, ValueError):
-            return patterns
-
-        for mode in ParkingMode:
-            value = values.get(mode.value) if isinstance(values, dict) else None
-
-            if (
-                isinstance(value, list)
-                and len(value) == 2
-                and all(isinstance(v, str) for v in value)
-                and silo_pattern_problem(value[0]) is None
-                and silo_pattern_problem(value[1], group=True) is None
-            ):
-                patterns[mode] = tuple(value)
-
-        return patterns
+        return DEFAULT_PATTERNS | self._pattern_pairs(
+            self.SILO_PATTERNS_KEY, ParkingMode, silo_pattern_problem
+        )
 
     def set_silo_patterns(self, patterns: dict[ParkingMode, tuple[str, str]]):
         values = {mode.value: list(pattern) for mode, pattern in patterns.items()}
-        self._settings.setValue(self.SILO_PATTERNS_KEY, json.dumps(values))
-        self._settings.sync()
+        self._store(self.SILO_PATTERNS_KEY, json.dumps(values))
 
     @property
     def marker_start(self) -> int:
@@ -446,21 +414,15 @@ class AppSettings:
         return max(self._settings.value(self.MARKER_START_KEY, 1, type=int), 0)
 
     def set_marker_start(self, number: int):
-        self._settings.setValue(self.MARKER_START_KEY, int(number))
-        self._settings.sync()
+        self._store(self.MARKER_START_KEY, int(number))
 
     @property
     def recent_items(self) -> list[RecentItem]:
         """Recently opened files, newest first. Unreadable entries are left out."""
 
-        try:
-            values = json.loads(self._settings.value(self.RECENT_ITEMS_KEY, "[]"))
-        except (TypeError, ValueError):
-            return []
-
         items = []
 
-        for item_values in values if isinstance(values, list) else []:
+        for item_values in self._json(self.RECENT_ITEMS_KEY, []):
             try:
                 items.append(RecentItem.from_dict(item_values))
             except (KeyError, TypeError, ValueError):
@@ -469,10 +431,7 @@ class AppSettings:
         return items
 
     def set_recent_items(self, items: list[RecentItem]):
-        self._settings.setValue(
-            self.RECENT_ITEMS_KEY, json.dumps([item.to_dict() for item in items])
-        )
-        self._settings.sync()
+        self._store(self.RECENT_ITEMS_KEY, json.dumps([item.to_dict() for item in items]))
 
     @property
     def window_layout(self) -> tuple[QByteArray, QByteArray]:
@@ -488,14 +447,13 @@ class AppSettings:
 
     def set_window_layout(self, geometry: QByteArray, state: QByteArray):
         self._settings.setValue(self.WINDOW_GEOMETRY_KEY, geometry)
-        self._settings.setValue(self.WINDOW_STATE_KEY, state)
-        self._settings.sync()
+        self._store(self.WINDOW_STATE_KEY, state)
 
     def file_view(self, path) -> ViewState | None:
         """Where the view of this file was when it was last left."""
 
         try:
-            return ViewState.from_dict(self._json_dict(self.FILE_VIEWS_KEY)[_file_key(path)])
+            return ViewState.from_dict(self._json(self.FILE_VIEWS_KEY, {})[_file_key(path)])
         except (KeyError, TypeError, ValueError):
             return None
 
@@ -505,7 +463,7 @@ class AppSettings:
         recent = {_file_key(item.path) for item in self.recent_items}
         views = {
             key: value
-            for key, value in self._json_dict(self.FILE_VIEWS_KEY).items()
+            for key, value in self._json(self.FILE_VIEWS_KEY, {}).items()
             if key in recent
         }
 
@@ -514,37 +472,19 @@ class AppSettings:
         if key in recent:
             views[key] = view.to_dict()
 
-        self._settings.setValue(self.FILE_VIEWS_KEY, json.dumps(views))
-        self._settings.sync()
-
-    def _json_dict(self, key: str) -> dict:
-        try:
-            values = json.loads(self._settings.value(key, "{}"))
-        except (TypeError, ValueError):
-            return {}
-
-        return values if isinstance(values, dict) else {}
+        self._store(self.FILE_VIEWS_KEY, json.dumps(views))
 
     def file_map(self, path) -> str | None:
         """The map chosen with "Use this map for the open file" for this file (AutoDrive name)."""
 
-        name = self._file_maps().get(_file_key(path))
+        name = self._json(self.FILE_MAPS_KEY, {}).get(_file_key(path))
 
         return name if isinstance(name, str) else None
 
     def set_file_map(self, path, map_name: str):
-        maps = self._file_maps()
+        maps = self._json(self.FILE_MAPS_KEY, {})
         maps[_file_key(path)] = map_name
-        self._settings.setValue(self.FILE_MAPS_KEY, json.dumps(maps))
-        self._settings.sync()
-
-    def _file_maps(self) -> dict:
-        try:
-            maps = json.loads(self._settings.value(self.FILE_MAPS_KEY, "{}"))
-        except (TypeError, ValueError):
-            return {}
-
-        return maps if isinstance(maps, dict) else {}
+        self._store(self.FILE_MAPS_KEY, json.dumps(maps))
 
     def parking_templates(self, building_file: str) -> dict[str, dict]:
         """Parking spot templates of a shed type (its building file), by name."""
@@ -581,54 +521,28 @@ class AppSettings:
     def hidden_building_types(self) -> set[str]:
         """Building files that are not shown, on every map."""
 
-        try:
-            files = json.loads(self._settings.value(self.HIDDEN_BUILDING_TYPES_KEY, "[]"))
-        except (TypeError, ValueError):
-            return set()
+        files = self._json(self.HIDDEN_BUILDING_TYPES_KEY, [])
 
-        return (
-            {file for file in files if isinstance(file, str)} if isinstance(files, list) else set()
-        )
+        return {file for file in files if isinstance(file, str)}
 
     def set_hidden_building_types(self, building_files: set[str]):
-        self._settings.setValue(self.HIDDEN_BUILDING_TYPES_KEY, json.dumps(sorted(building_files)))
-        self._settings.sync()
+        self._store(self.HIDDEN_BUILDING_TYPES_KEY, json.dumps(sorted(building_files)))
 
     @property
     def building_groups(self) -> dict[str, BuildingGroup]:
         """Groups the user moved building types to, by building file, on every map."""
 
-        try:
-            groups = json.loads(self._settings.value(self.BUILDING_GROUPS_KEY, "{}"))
-        except (TypeError, ValueError):
-            return {}
+        groups = self._json(self.BUILDING_GROUPS_KEY, {})
+        known = {group.value for group in BuildingGroup}
 
-        if not isinstance(groups, dict):
-            return {}
-
-        values = set(BuildingGroup)
-
-        return {
-            file: BuildingGroup(group)
-            for file, group in groups.items()
-            if isinstance(file, str) and group in values
-        }
+        return {file: BuildingGroup(group) for file, group in groups.items() if group in known}
 
     def set_building_groups(self, groups: dict[str, BuildingGroup]):
-        self._settings.setValue(
-            self.BUILDING_GROUPS_KEY,
-            json.dumps({file: str(group) for file, group in sorted(groups.items())}),
-        )
-        self._settings.sync()
+        values = {file: str(group) for file, group in sorted(groups.items())}
+        self._store(self.BUILDING_GROUPS_KEY, json.dumps(values))
 
     def _parking_templates(self) -> dict:
-        try:
-            values = json.loads(self._settings.value(self.PARKING_TEMPLATES_KEY, "{}"))
-        except (TypeError, ValueError):
-            return {}
-
-        if not isinstance(values, dict):
-            return {}
+        values = self._json(self.PARKING_TEMPLATES_KEY, {})
 
         return {key: value for key, value in values.items() if isinstance(value, dict)}
 
@@ -640,8 +554,7 @@ class AppSettings:
         else:
             values.pop(building_file, None)
 
-        self._settings.setValue(self.PARKING_TEMPLATES_KEY, json.dumps(values))
-        self._settings.sync()
+        self._store(self.PARKING_TEMPLATES_KEY, json.dumps(values))
 
     @property
     def rotate_snap_angle(self) -> float:
@@ -650,8 +563,7 @@ class AppSettings:
         return self._settings.value(self.ROTATE_SNAP_KEY, 15.0, type=float)
 
     def set_rotate_snap_angle(self, angle: float):
-        self._settings.setValue(self.ROTATE_SNAP_KEY, float(angle))
-        self._settings.sync()
+        self._store(self.ROTATE_SNAP_KEY, float(angle))
 
     @property
     def picture_wait_ms(self) -> int:
@@ -660,8 +572,7 @@ class AppSettings:
         return self._settings.value(self.PICTURE_WAIT_KEY, 500, type=int)
 
     def set_picture_wait_ms(self, wait_ms: int):
-        self._settings.setValue(self.PICTURE_WAIT_KEY, int(wait_ms))
-        self._settings.sync()
+        self._store(self.PICTURE_WAIT_KEY, int(wait_ms))
 
     @property
     def junction_stem(self) -> tuple[Stem, float]:
@@ -674,8 +585,7 @@ class AppSettings:
 
     def set_junction_stem(self, stem: Stem, gap: float):
         self._settings.setValue(self.JUNCTION_STEM_KEY, stem.value)
-        self._settings.setValue(self.JUNCTION_GAP_KEY, float(gap))
-        self._settings.sync()
+        self._store(self.JUNCTION_GAP_KEY, float(gap))
 
     @property
     def junction_style(self) -> Style:
@@ -686,8 +596,7 @@ class AppSettings:
         return Style(value) if value in {each.value for each in Style} else Style.BOX
 
     def set_junction_style(self, style: Style):
-        self._settings.setValue(self.JUNCTION_STYLE_KEY, style.value)
-        self._settings.sync()
+        self._store(self.JUNCTION_STYLE_KEY, style.value)
 
     @property
     def check_tolerances(self) -> tuple[float, float]:
@@ -705,8 +614,7 @@ class AppSettings:
 
     def set_check_tolerances(self, overlap_tolerance: float, max_height_difference: float):
         self._settings.setValue(self.CHECK_OVERLAP_KEY, float(overlap_tolerance))
-        self._settings.setValue(self.CHECK_HEIGHT_KEY, float(max_height_difference))
-        self._settings.sync()
+        self._store(self.CHECK_HEIGHT_KEY, float(max_height_difference))
 
     @property
     def needs_setup(self) -> bool:
@@ -724,8 +632,7 @@ class AppSettings:
         )
 
     def mark_setup_done(self):
-        self._settings.setValue(self.SETUP_DONE_KEY, True)
-        self._settings.sync()
+        self._store(self.SETUP_DONE_KEY, True)
 
     def ensure_install_folder(self) -> GameInstallation | None:
         """Like ensure_game_folder, for the FS25 install folder."""

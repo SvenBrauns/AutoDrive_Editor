@@ -1,7 +1,11 @@
 from autodrive_editor.editing.commands.edit_command import DataChange, EditCommand
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import AutoDriveData
-from autodrive_editor.model.connections import ConnectionState, read_connection_state
+from autodrive_editor.model.connections import (
+    ConnectionState,
+    read_connection_state,
+    write_connection_state,
+)
 
 
 def reversed_state(state: ConnectionState) -> ConnectionState:
@@ -42,21 +46,7 @@ class ReverseConnectionsCommand(EditCommand):
 
     def _set_states(self, states: dict[tuple[int, int], ConnectionState]) -> DataChange:
         for (a_id, b_id), state in states.items():
-            a = self.autodrive_data.nodes[a_id]
-            b = self.autodrive_data.nodes[b_id]
-
-            entries = (
-                (a.outgoing, b_id),
-                (a.incoming, b_id),
-                (b.outgoing, a_id),
-                (b.incoming, a_id),
-            )
-
-            for (connections, node_id), present in zip(entries, state, strict=True):
-                if present:
-                    connections.add(node_id)
-                else:
-                    connections.discard(node_id)
+            write_connection_state(self.autodrive_data, a_id, b_id, state)
 
         return DataChange(
             connection_node_ids=frozenset(node_id for pair in states for node_id in pair)

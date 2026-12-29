@@ -3,11 +3,11 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QPoint
 
-from autodrive_editor.editing.commands.create_node import CreateNodeCommand
+from autodrive_editor.editing.commands.add_route import AddRouteCommand
 from autodrive_editor.editing.edit_context import EditContext, EditOperation
 from autodrive_editor.editing.road_edits import split_connection
 from autodrive_editor.i18n import tr
-from autodrive_editor.model.autodrive_data import REGULAR_FLAG, AutoDriveData
+from autodrive_editor.model.autodrive_data import REGULAR_FLAG, AutoDriveData, NodeData
 
 
 class CreateNodesOperation(EditOperation):
@@ -65,16 +65,9 @@ class CreateNodesOperation(EditOperation):
 
         node_id = self.next_node_id(autodrive_data)
 
-        self.edit_history.push(
-            CreateNodeCommand(
-                autodrive_data,
-                node_id=node_id,
-                x=x,
-                y=self.height_for_new_node(autodrive_data, x, z),
-                z=z,
-                flag=flag,
-            )
-        )
+        node = NodeData(node_id, x, self.height_for_new_node(autodrive_data, x, z), z, flag)
+        text = tr("Create node") if flag == REGULAR_FLAG else tr("Create subprio node")
+        self.edit_history.push(AddRouteCommand(text, autodrive_data, [node], []))
 
         self.status_changed.emit(
             tr("Node {node} created", node=node_id)

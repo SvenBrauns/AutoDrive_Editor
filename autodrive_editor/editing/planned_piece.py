@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 
 from autodrive_editor.editing.commands.add_route import AddRouteCommand
 from autodrive_editor.editing.commands.delete_nodes import DeleteNodesCommand
-from autodrive_editor.editing.commands.paste_nodes import PasteNodesCommand
 from autodrive_editor.editing.edit_history import EditHistory
 from autodrive_editor.model.autodrive_data import REGULAR_FLAG, AutoDriveData, MarkerData, NodeData
 from autodrive_editor.model.connections import (
@@ -85,7 +84,7 @@ def push_piece(
     edit_history: EditHistory, autodrive_data: AutoDriveData, piece: PlannedPiece, text: str
 ) -> list[int]:
     """Adds the piece (points as map positions) to the route and returns the new node IDs by
-    index: one PasteNodesCommand, or with changes to the existing network a DeleteNodesCommand
+    index: an AddRouteCommand, with a cut a DeleteNodesCommand
     for the removed nodes and one AddRouteCommand for the rest."""
 
     # The new nodes get their connections in a data set of their own, then are added at once.
@@ -105,12 +104,6 @@ def push_piece(
         )
 
     markers = [MarkerData(node_ids[index], name, group) for index, name, group in piece.markers]
-    if not piece.joins and not piece.cut:
-        edit_history.push(
-            PasteNodesCommand(autodrive_data, list(new_data.nodes.values()), markers, text=text)
-        )
-        return node_ids
-
     states = [_without(autodrive_data, source, target) for source, target in piece.cut]
     directions = defaultdict(set)
     for index, node_id, out in piece.joins:
