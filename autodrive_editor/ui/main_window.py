@@ -17,7 +17,6 @@ from autodrive_editor.editing.commands.edit_command import DataChange
 from autodrive_editor.editing.edit_context import EditContext, EditOperation
 from autodrive_editor.editing.edit_history import EditHistory
 from autodrive_editor.editing.operations.align_nodes import AlignNodesOperation
-from autodrive_editor.editing.operations.bunker_silos import BunkerSiloOperation
 from autodrive_editor.editing.operations.clipboard import ClipboardOperation
 from autodrive_editor.editing.operations.connect_nodes import ConnectNodesOperation
 from autodrive_editor.editing.operations.create_nodes import CreateNodesOperation
@@ -33,6 +32,7 @@ from autodrive_editor.editing.operations.node_position import NodePositionOperat
 from autodrive_editor.editing.operations.node_types import NodeTypeOperation
 from autodrive_editor.editing.operations.parallel_lane import ParallelLaneOperation
 from autodrive_editor.editing.operations.parking_spots import (
+    BunkerSiloOperation,
     ParkingSpotOperation,
 )
 from autodrive_editor.editing.operations.reverse_direction import ReverseDirectionOperation

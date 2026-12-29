@@ -4,13 +4,13 @@ from collections.abc import Callable
 from PySide6.QtCore import QEventLoop, QObject, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QDialog, QWidget
 
-from autodrive_editor.editing.operations.bunker_silos import BunkerSiloOperation
 from autodrive_editor.editing.operations.field_ring import FieldRingOperation
 from autodrive_editor.editing.operations.find_route import FindRouteOperation
 from autodrive_editor.editing.operations.junction import JunctionOperation
 from autodrive_editor.editing.operations.move_nodes import MoveNodesOperation
 from autodrive_editor.editing.operations.parking_spots import (
     MIXED_TYPES_TEXT,
+    BunkerSiloOperation,
     ParkingSpotOperation,
 )
 from autodrive_editor.editing.operations.road_network import RoadMode, RoadNetworkOperation

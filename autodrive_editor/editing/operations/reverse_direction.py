@@ -28,9 +28,9 @@ class ReverseDirectionOperation(EditOperation):
         """Flips the connection at the view position. If both its nodes
         are selected, all connections inside the selection flip."""
 
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if autodrive_data is None:
             return False
 
         connection = self.connection_at(view_position)

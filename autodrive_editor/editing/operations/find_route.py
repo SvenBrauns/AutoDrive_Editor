@@ -460,7 +460,7 @@ class FindRouteOperation(EditOperation):
 
         autodrive_data = self.autodrive_data_provider()
 
-        if autodrive_data is None or not self.pairs or self.edit_history.history_locked:
+        if autodrive_data is None or not self.pairs:
             return False
 
         if not self.edit_history.is_planning:

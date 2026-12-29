@@ -20,29 +20,20 @@ class NodePositionOperation(EditOperation):
         self.ask_position = ask_position
 
     def edit_at(self, view_position: QPoint) -> bool:
-        autodrive_data = self.autodrive_data_provider()
+        target = self.editable_node_at(view_position)
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if target is None:
             return False
 
-        clicked_node = self.selection_coordinator.get_node_at(view_position)
-
-        if clicked_node is None:
-            return False
-
-        node = autodrive_data.nodes[clicked_node.node_id]
-        old_position = (node.x, node.y, node.z)
+        autodrive_data, node = target
         new_position = self.ask_position(node)
 
-        if new_position is None or tuple(new_position) == old_position:
+        if new_position is None or tuple(new_position) == node.position:
             return False
 
         self.edit_history.push(
             MoveNodesCommand(
-                autodrive_data,
-                {node.node_id: old_position},
-                {node.node_id: new_position},
-                text=tr("Change node position"),
+                autodrive_data, {node.node_id: new_position}, tr("Change node position")
             )
         )
 

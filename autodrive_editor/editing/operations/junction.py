@@ -128,9 +128,9 @@ class JunctionOperation(EditOperation):
     def start(self, source_id: int, target_id: int, x: float, z: float) -> bool:
         """Starts a junction on the road through the connection."""
 
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked or self.is_searching:
+        if autodrive_data is None or self.is_searching:
             return False
 
         self._lanes = road_lanes(autodrive_data, source_id, target_id)

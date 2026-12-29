@@ -1,4 +1,3 @@
-import itertools
 import math
 
 from PySide6.QtCore import QPoint, QPointF
@@ -6,7 +5,6 @@ from PySide6.QtCore import QPoint, QPointF
 from autodrive_editor.editing.commands.move_nodes import MoveNodesCommand, NodePosition
 from autodrive_editor.editing.edit_context import EditContext, EditOperation
 from autodrive_editor.i18n import tr
-from autodrive_editor.model.autodrive_data import AutoDriveData
 from autodrive_editor.terrain.terrain_follower import TerrainFollower
 
 
@@ -21,10 +19,6 @@ class MoveNodesOperation(EditOperation):
 
     def __init__(self, context: EditContext, parent=None):
         super().__init__(context, parent)
-
-        self.terrain_follower = TerrainFollower(context.terrain_height_at)
-
-        self._merge_keys = itertools.count(1)
 
         self._reset_state()
 
@@ -52,23 +46,17 @@ class MoveNodesOperation(EditOperation):
 
         selected_node_ids = self.node_selection.selected_node_ids
 
-        if pressed_node_id in selected_node_ids:
-            moving_node_ids = selected_node_ids
-
-        else:
-            moving_node_ids = {pressed_node_id}
-
-        self._autodrive_data = autodrive_data
+        moving = selected_node_ids if pressed_node_id in selected_node_ids else {pressed_node_id}
 
         self._grabbed_node_id = pressed_node_id
 
         self._press_scene_position = QPointF(self.view.mapToScene(view_position))
 
-        self._start_positions = self._read_positions(moving_node_ids)
-
-        self.terrain_follower.begin(self._start_positions)
-
-        self._merge_key = next(self._merge_keys)
+        nodes = [autodrive_data.nodes[i] for i in moving if i in autodrive_data.nodes]
+        self._follower = TerrainFollower(self.terrain_height_at, nodes)
+        # Each drag merges with itself only.
+        self._merge_key = object()
+        self._autodrive_data = autodrive_data
 
         return True
 
@@ -76,11 +64,12 @@ class MoveNodesOperation(EditOperation):
         """Moves the nodes with the mouse. With axis_lock, they move only
         along the grid axis the mouse has moved further along."""
 
-        if not self._start_positions:
+        if self._follower is None:
             return
 
         if not self._moved:
-            self._begin_move()
+            self._moved = True
+            self.edit_history.set_history_locked(True)
 
         scene_position = self.view.mapToScene(view_position)
 
@@ -91,7 +80,7 @@ class MoveNodesOperation(EditOperation):
         axis = self._dominant_grid_axis(delta_x, delta_z) if axis_lock else None
 
         if self.snap_point is not None:
-            grabbed_start = self._start_positions[self._grabbed_node_id]
+            grabbed_start = self._follower.starts[self._grabbed_node_id]
             snapped_x, snapped_z = self.snap_point(
                 grabbed_start[0] + delta_x, grabbed_start[2] + delta_z
             )
@@ -102,23 +91,11 @@ class MoveNodesOperation(EditOperation):
             along = delta_x * axis[0] + delta_z * axis[1]
             delta_x, delta_z = along * axis[0], along * axis[1]
 
-        target_positions = {}
-
-        for node_id, start in self._start_positions.items():
-            new_x = start[0] + delta_x
-            new_z = start[2] + delta_z
-
-            target_positions[node_id] = (
-                new_x,
-                self.terrain_follower.height_at(node_id, start, new_x, new_z),
-                new_z,
-            )
-
-        self._push_positions(target_positions)
+        self._push_positions(self._follower.moved(lambda x, z: (x + delta_x, z + delta_z)))
 
     def finish_drag(self):
         if self._moved:
-            moved_count = len(self._start_positions)
+            moved_count = len(self._follower.starts)
 
             self.status_changed.emit(
                 tr("Node moved")
@@ -132,7 +109,7 @@ class MoveNodesOperation(EditOperation):
         if self._moved:
             # Moving back to the start merges into the drag's command,
             # which then becomes obsolete and leaves the undo history.
-            self._push_positions(dict(self._start_positions))
+            self._push_positions(self._follower.starts)
 
             self.status_changed.emit(tr("Moving cancelled"))
 
@@ -151,27 +128,10 @@ class MoveNodesOperation(EditOperation):
 
         return x_axis if abs(along_x) >= abs(along_z) else z_axis
 
-    def _begin_move(self):
-        self._moved = True
-
-        self.edit_history.set_history_locked(True)
-
-    def _push_positions(self, target_positions: dict[int, NodePosition]):
+    def _push_positions(self, positions: dict[int, NodePosition]):
         self.edit_history.push(
-            MoveNodesCommand(
-                autodrive_data=self._autodrive_data,
-                old_positions=self._read_positions(target_positions),
-                new_positions=target_positions,
-                merge_key=self._merge_key,
-            )
+            MoveNodesCommand(self._autodrive_data, positions, merge_key=self._merge_key)
         )
-
-    def _read_positions(self, node_ids) -> dict[int, NodePosition]:
-        return {
-            node_id: (node.x, node.y, node.z)
-            for node_id in node_ids
-            if (node := self._autodrive_data.get_node(node_id)) is not None
-        }
 
     def _end_drag(self):
         if self._moved:
@@ -180,9 +140,9 @@ class MoveNodesOperation(EditOperation):
         self._reset_state()
 
     def _reset_state(self):
-        self._autodrive_data: AutoDriveData | None = None
         self._grabbed_node_id: int | None = None
         self._press_scene_position = QPointF()
-        self._start_positions: dict[int, NodePosition] = {}
+        self._follower: TerrainFollower | None = None
         self._merge_key = None
+        self._autodrive_data = None
         self._moved = False

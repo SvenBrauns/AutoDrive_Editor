@@ -44,7 +44,7 @@ class CreateNodesOperation(EditOperation):
         connection = self.connection_at(view_position) if self.connection_at else None
 
         if connection is not None:
-            node_id = self.next_node_id(autodrive_data)
+            node_id = autodrive_data.next_node_id
             self.edit_history.push(
                 split_connection(
                     autodrive_data, connection.source_id, connection.target_id, x, z, node_id, flag
@@ -63,7 +63,7 @@ class CreateNodesOperation(EditOperation):
         if self.snap_point is not None:
             x, z = self.snap_point(x, z)
 
-        node_id = self.next_node_id(autodrive_data)
+        node_id = autodrive_data.next_node_id
 
         node = NodeData(node_id, x, self.height_for_new_node(autodrive_data, x, z), z, flag)
         text = tr("Create node") if flag == REGULAR_FLAG else tr("Create subprio node")
@@ -76,10 +76,6 @@ class CreateNodesOperation(EditOperation):
         )
 
         return node_id
-
-    @staticmethod
-    def next_node_id(autodrive_data: AutoDriveData) -> int:
-        return autodrive_data.next_node_id
 
     def height_for_new_node(self, autodrive_data: AutoDriveData, x: float, z: float) -> float:
         """Terrain height from the heightmap, otherwise the height of

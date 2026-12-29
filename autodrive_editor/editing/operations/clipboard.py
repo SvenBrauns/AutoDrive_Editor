@@ -58,9 +58,9 @@ class ClipboardOperation(EditOperation):
         copied coordinates. Nodes get the terrain height unless keep_heights is set
         (or at the copied coordinates). The pasted nodes become the selection."""
 
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if autodrive_data is None:
             return False
 
         if self.content is None:

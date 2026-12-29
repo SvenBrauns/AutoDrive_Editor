@@ -79,7 +79,7 @@ def fit_to_existing(
     if keep is not None and replace:
         network = dataclasses.replace(network, piece=_only(network.piece, keep))
     nodes = autodrive_data.nodes
-    points = {i: (n.x, n.y, n.z) for i, n in nodes.items()}
+    points = {i: n.position for i, n in nodes.items()}
     edges = {(i, t) for i, n in nodes.items() for t in n.outgoing if i in nodes[t].incoming}
     regular = {i for i, n in nodes.items() if n.is_regular}
     existing = Net(points, edges)

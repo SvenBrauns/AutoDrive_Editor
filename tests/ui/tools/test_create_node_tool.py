@@ -5,7 +5,6 @@ from drawing_helpers import ORANGE, RED, drawn_color
 from mouse_helpers import click, cursor_shape, drag, hover, view_pos
 from PySide6.QtCore import QPoint, Qt
 
-from autodrive_editor.editing.operations.create_nodes import CreateNodesOperation
 from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
 from autodrive_editor.ui.tools.interaction_mode import InteractionMode
 
@@ -22,8 +21,8 @@ def test_next_id_follows_the_highest_id_even_with_gaps():
     for node_id in (1, 2, 5):
         data.add_node(NodeData(node_id, 0, 0, 0))
 
-    assert CreateNodesOperation.next_node_id(data) == 6
-    assert CreateNodesOperation.next_node_id(AutoDriveData()) == 1
+    assert data.next_node_id == 6
+    assert AutoDriveData().next_node_id == 1
 
 
 # --- tool ---------------------------------------------------------------

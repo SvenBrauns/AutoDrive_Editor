@@ -17,8 +17,8 @@ def coordinator():
     return EditHistory()
 
 
-def move(data, start_x, end_x, merge_key=None):
-    return MoveNodesCommand(data, {1: (start_x, 0, 0)}, {1: (end_x, 0, 0)}, merge_key)
+def move(data, end_x, merge_key=None):
+    return MoveNodesCommand(data, {1: (end_x, 0, 0)}, merge_key=merge_key)
 
 
 def node_x(data):
@@ -26,7 +26,7 @@ def node_x(data):
 
 
 def test_push_applies_command(coordinator, data):
-    coordinator.push(move(data, 0, 5))
+    coordinator.push(move(data, 5))
 
     assert node_x(data) == 5
     assert coordinator.can_undo
@@ -34,8 +34,8 @@ def test_push_applies_command(coordinator, data):
 
 
 def test_undo_and_redo(coordinator, data):
-    coordinator.push(move(data, 0, 5))
-    coordinator.push(move(data, 5, 9))
+    coordinator.push(move(data, 5))
+    coordinator.push(move(data, 9))
 
     coordinator.undo()
     assert node_x(data) == 5
@@ -50,10 +50,10 @@ def test_undo_and_redo(coordinator, data):
 
 
 def test_new_edit_after_undo_discards_redo(coordinator, data):
-    coordinator.push(move(data, 0, 5))
+    coordinator.push(move(data, 5))
     coordinator.undo()
 
-    coordinator.push(move(data, 0, 2))
+    coordinator.push(move(data, 2))
 
     assert not coordinator.can_redo
     assert node_x(data) == 2
@@ -63,7 +63,7 @@ def test_data_changed_is_emitted_for_push_undo_and_redo(coordinator, data):
     changes = []
     coordinator.data_changed.connect(changes.append)
 
-    coordinator.push(move(data, 0, 5))
+    coordinator.push(move(data, 5))
     coordinator.undo()
     coordinator.redo()
 
@@ -72,9 +72,9 @@ def test_data_changed_is_emitted_for_push_undo_and_redo(coordinator, data):
 
 
 def test_merged_drag_is_one_undo_step(coordinator, data):
-    coordinator.push(move(data, 0, 1, merge_key="drag"))
-    coordinator.push(move(data, 1, 2, merge_key="drag"))
-    coordinator.push(move(data, 2, 3, merge_key="drag"))
+    coordinator.push(move(data, 1, merge_key="drag"))
+    coordinator.push(move(data, 2, merge_key="drag"))
+    coordinator.push(move(data, 3, merge_key="drag"))
 
     assert coordinator.undo_stack.count() == 1
 
@@ -83,7 +83,7 @@ def test_merged_drag_is_one_undo_step(coordinator, data):
 
 
 def test_move_to_same_position_adds_no_undo_step(coordinator, data):
-    coordinator.push(move(data, 0, 0))
+    coordinator.push(move(data, 0))
 
     assert coordinator.undo_stack.count() == 0
 
@@ -93,7 +93,7 @@ def test_clean_state_follows_history(coordinator, data):
     coordinator.clean_changed.connect(states.append)
     assert coordinator.is_clean
 
-    coordinator.push(move(data, 0, 5))
+    coordinator.push(move(data, 5))
     assert not coordinator.is_clean
 
     coordinator.mark_clean()
@@ -106,7 +106,7 @@ def test_clean_state_follows_history(coordinator, data):
 
 
 def test_clear_removes_history(coordinator, data):
-    coordinator.push(move(data, 0, 5))
+    coordinator.push(move(data, 5))
 
     coordinator.clear()
 
@@ -122,9 +122,9 @@ def test_push_rejects_plain_qundocommand(coordinator):
 
 
 def test_plan_edits_can_be_undone_inside_the_plan(coordinator, data):
-    coordinator.push(move(data, 0, 1))
+    coordinator.push(move(data, 1))
     coordinator.start_plan()
-    coordinator.push(move(data, 1, 5))
+    coordinator.push(move(data, 5))
 
     coordinator.undo()
     assert node_x(data) == 1
@@ -136,10 +136,10 @@ def test_plan_edits_can_be_undone_inside_the_plan(coordinator, data):
 
 
 def test_applied_plan_is_one_undo_step(coordinator, data):
-    coordinator.push(move(data, 0, 1))
+    coordinator.push(move(data, 1))
     coordinator.start_plan()
-    coordinator.push(move(data, 1, 5))
-    coordinator.push(move(data, 5, 9))
+    coordinator.push(move(data, 5))
+    coordinator.push(move(data, 9))
 
     coordinator.apply_plan()
 
@@ -156,8 +156,8 @@ def test_applied_plan_is_one_undo_step(coordinator, data):
 
 def test_applied_plan_leaves_out_undone_edits(coordinator, data):
     coordinator.start_plan()
-    coordinator.push(move(data, 0, 5))
-    coordinator.push(move(data, 5, 9))
+    coordinator.push(move(data, 5))
+    coordinator.push(move(data, 9))
     coordinator.undo()
 
     coordinator.apply_plan()
@@ -170,7 +170,7 @@ def test_applied_plan_leaves_out_undone_edits(coordinator, data):
 
 def test_empty_plan_adds_no_undo_step(coordinator, data):
     coordinator.start_plan()
-    coordinator.push(move(data, 0, 5))
+    coordinator.push(move(data, 5))
     coordinator.undo()
 
     coordinator.apply_plan()
@@ -179,10 +179,10 @@ def test_empty_plan_adds_no_undo_step(coordinator, data):
 
 
 def test_discarded_plan_reverts_its_edits(coordinator, data):
-    coordinator.push(move(data, 0, 1))
+    coordinator.push(move(data, 1))
     coordinator.start_plan()
-    coordinator.push(move(data, 1, 5))
-    coordinator.push(move(data, 5, 9))
+    coordinator.push(move(data, 5))
+    coordinator.push(move(data, 9))
 
     coordinator.discard_plan()
 
@@ -208,7 +208,7 @@ def test_planning_changed_is_emitted(coordinator):
 def test_undo_signals_follow_the_plan(coordinator, data):
     can_undo = []
     coordinator.undo_group.canUndoChanged.connect(can_undo.append)
-    coordinator.push(move(data, 0, 1))
+    coordinator.push(move(data, 1))
 
     coordinator.start_plan()
     assert can_undo[-1] is False
@@ -219,7 +219,7 @@ def test_undo_signals_follow_the_plan(coordinator, data):
 
 def test_clear_ends_the_plan(coordinator, data):
     coordinator.start_plan()
-    coordinator.push(move(data, 0, 5))
+    coordinator.push(move(data, 5))
 
     coordinator.clear()
 
@@ -232,7 +232,7 @@ def test_plan_has_edits_until_they_are_undone(coordinator, data):
     coordinator.start_plan()
     assert not coordinator.has_plan_edits
 
-    coordinator.push(move(data, 0, 5))
+    coordinator.push(move(data, 5))
     assert coordinator.has_plan_edits
 
     coordinator.undo()

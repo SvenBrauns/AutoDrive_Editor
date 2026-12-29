@@ -34,6 +34,10 @@ class NodeData:
     outgoing: set[int] = field(default_factory=set)
 
     @property
+    def position(self) -> tuple[float, float, float]:
+        return self.x, self.y, self.z
+
+    @property
     def is_subprio(self) -> bool:
         return self.flag == SUBPRIO_FLAG
 

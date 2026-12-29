@@ -76,7 +76,7 @@ class _Result(Net):
 
     def __init__(self, piece: PlannedPiece, autodrive_data: AutoDriveData):
         nodes = autodrive_data.nodes
-        points = {i: (n.x, n.y, n.z) for i, n in nodes.items() if i not in piece.removed}
+        points = {i: n.position for i, n in nodes.items() if i not in piece.removed}
         edges = {
             (i, t)
             for i, n in nodes.items()

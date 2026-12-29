@@ -100,9 +100,9 @@ class ParallelLaneOperation(EditOperation):
     def apply(self) -> bool:
         """Creates the lanes as one undo step. Returns True if they were created."""
 
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if autodrive_data is None:
             return False
 
         try:

@@ -44,12 +44,12 @@ class MarkerOperation(EditOperation):
         self._selection_before_move: tuple[set[int], int | None] | None = None
 
     def add_at(self, view_position: QPoint) -> bool:
-        target = self._node_at(view_position)
+        target = self.editable_node_at(view_position)
 
         if target is None:
             return False
 
-        autodrive_data, node_id = target
+        autodrive_data, node_id = target[0], target[1].node_id
         existing = autodrive_data.get_marker(node_id)
 
         if existing is not None:
@@ -77,12 +77,12 @@ class MarkerOperation(EditOperation):
         return True
 
     def edit_at(self, view_position: QPoint) -> bool:
-        target = self._node_at(view_position)
+        target = self.editable_node_at(view_position)
 
         if target is None:
             return False
 
-        autodrive_data, node_id = target
+        autodrive_data, node_id = target[0], target[1].node_id
 
         if autodrive_data.get_marker(node_id) is None:
             self.status_changed.emit(tr("Node {node} has no marker", node=node_id))
@@ -91,9 +91,9 @@ class MarkerOperation(EditOperation):
         return self.edit_marker(node_id)
 
     def edit_marker(self, node_id: int) -> bool:
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if autodrive_data is None:
             return False
 
         marker = autodrive_data.get_marker(node_id)
@@ -120,12 +120,12 @@ class MarkerOperation(EditOperation):
         return True
 
     def delete_at(self, view_position: QPoint) -> bool:
-        target = self._node_at(view_position)
+        target = self.editable_node_at(view_position)
 
         if target is None:
             return False
 
-        autodrive_data, node_id = target
+        autodrive_data, node_id = target[0], target[1].node_id
         marker = autodrive_data.get_marker(node_id)
 
         if marker is None:
@@ -141,12 +141,12 @@ class MarkerOperation(EditOperation):
         """First click picks up a marker, the second puts it on another
         node. Returns True if the click did something."""
 
-        target = self._node_at(view_position)
+        target = self.editable_node_at(view_position)
 
         if target is None:
             return False
 
-        autodrive_data, node_id = target
+        autodrive_data, node_id = target[0], target[1].node_id
 
         if self.move_source_id is None or self.move_source_id not in autodrive_data.markers:
             return self._pick_up_marker(autodrive_data, node_id)
@@ -266,19 +266,6 @@ class MarkerOperation(EditOperation):
         self.node_selection.replace(
             {node_id for node_id in node_ids if node_id in existing}, primary_node_id
         )
-
-    def _node_at(self, view_position: QPoint) -> tuple[AutoDriveData, int] | None:
-        autodrive_data = self.autodrive_data_provider()
-
-        if autodrive_data is None or self.edit_history.history_locked:
-            return None
-
-        clicked_node = self.selection_coordinator.get_node_at(view_position)
-
-        if clicked_node is None:
-            return None
-
-        return autodrive_data, clicked_node.node_id
 
     def _suggested_group(self, autodrive_data: AutoDriveData) -> str:
         groups = autodrive_data.marker_group_names()

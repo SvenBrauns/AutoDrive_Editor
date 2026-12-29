@@ -44,7 +44,7 @@ class NetworkCheckOperation(EditOperation):
         self.map_scale = map_scale
 
     def merge_overlapping(self, groups: list[list[int]]) -> bool:
-        autodrive_data = self._editable_data()
+        autodrive_data = self.editable_data()
 
         if autodrive_data is None:
             return False
@@ -91,46 +91,33 @@ class NetworkCheckOperation(EditOperation):
         """Moves the nodes to the nearest position inside the map. With a
         heightmap, they get the terrain height there."""
 
-        autodrive_data = self._editable_data()
+        autodrive_data = self.editable_data()
 
         if autodrive_data is None:
             return False
 
-        old_positions = {}
-        new_positions = {}
+        positions = {}
 
-        for node_id in node_ids:
-            node = autodrive_data.get_node(node_id)
-
+        for node in map(autodrive_data.get_node, node_ids):
             if node is None:
                 continue
 
             x, z = position_on_map(node.x, node.z, self.map_scale(), self.MAP_EDGE_MARGIN)
 
-            if (x, z) == (node.x, node.z):
-                continue
+            if (x, z) != (node.x, node.z):
+                height = self.terrain_height_at(x, z) if self.terrain_height_at else None
+                positions[node.node_id] = (x, node.y if height is None else height, z)
 
-            height = self.terrain_height_at(x, z) if self.terrain_height_at else None
-
-            old_positions[node_id] = (node.x, node.y, node.z)
-            new_positions[node_id] = (x, node.y if height is None else height, z)
-
-        if not new_positions:
+        if not positions:
             return False
 
-        count = len(new_positions)
-
-        self.edit_history.push(
-            MoveNodesCommand(
-                autodrive_data,
-                old_positions,
-                new_positions,
-                text=tr("Move node onto the map")
-                if count == 1
-                else tr("Move {count} nodes onto the map", count=count),
-            )
+        count = len(positions)
+        text = (
+            tr("Move node onto the map")
+            if count == 1
+            else tr("Move {count} nodes onto the map", count=count)
         )
-
+        self.edit_history.push(MoveNodesCommand(autodrive_data, positions, text))
         self.status_changed.emit(
             tr("Node moved onto the map")
             if count == 1
@@ -140,38 +127,29 @@ class NetworkCheckOperation(EditOperation):
         return True
 
     def set_heights_from_terrain(self, node_ids) -> bool:
-        autodrive_data = self._editable_data()
+        autodrive_data = self.editable_data()
 
         if autodrive_data is None:
             return False
 
-        old_positions = {}
-        new_positions = {}
+        positions = {}
 
-        for node_id in node_ids:
-            node = autodrive_data.get_node(node_id)
+        for node in map(autodrive_data.get_node, node_ids):
             height = self.terrain_height_at(node.x, node.z) if node is not None else None
 
             if height is not None and height != node.y:
-                old_positions[node_id] = (node.x, node.y, node.z)
-                new_positions[node_id] = (node.x, height, node.z)
+                positions[node.node_id] = (node.x, height, node.z)
 
-        if not new_positions:
+        if not positions:
             return False
 
-        count = len(new_positions)
-
-        self.edit_history.push(
-            MoveNodesCommand(
-                autodrive_data,
-                old_positions,
-                new_positions,
-                text=tr("Set node height from the terrain")
-                if count == 1
-                else tr("Set {count} node heights from the terrain", count=count),
-            )
+        count = len(positions)
+        text = (
+            tr("Set node height from the terrain")
+            if count == 1
+            else tr("Set {count} node heights from the terrain", count=count)
         )
-
+        self.edit_history.push(MoveNodesCommand(autodrive_data, positions, text))
         self.status_changed.emit(
             tr("Node height set from the terrain")
             if count == 1
@@ -184,7 +162,7 @@ class NetworkCheckOperation(EditOperation):
         """Removes the invalid connection entries of the nodes, as found by
         the check at the time of the fix."""
 
-        autodrive_data = self._editable_data()
+        autodrive_data = self.editable_data()
 
         if autodrive_data is None:
             return False
@@ -219,7 +197,7 @@ class NetworkCheckOperation(EditOperation):
         """Deletes the nodes that still have no connections. Nodes with a
         marker are kept."""
 
-        autodrive_data = self._editable_data()
+        autodrive_data = self.editable_data()
 
         if autodrive_data is None:
             return False
@@ -251,9 +229,3 @@ class NetworkCheckOperation(EditOperation):
             self.status_changed.emit(" – ".join(messages))
 
         return bool(deleted)
-
-    def _editable_data(self) -> AutoDriveData | None:
-        if self.edit_history.history_locked:
-            return None
-
-        return self.autodrive_data_provider()

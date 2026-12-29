@@ -1,7 +1,7 @@
 from PySide6.QtCore import QPoint, QPointF
 
 from autodrive_editor.editing.commands.move_nodes import MoveNodesCommand, NodePosition
-from autodrive_editor.editing.edit_context import EditContext, EditOperation
+from autodrive_editor.editing.edit_context import EditOperation
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
 from autodrive_editor.terrain.terrain_follower import TerrainFollower
@@ -15,9 +15,6 @@ class AlignNodesOperation(EditOperation):
     """
 
     NO_SELECTION_TEXT = tr("First select the nodes to align")
-
-    def __init__(self, context: EditContext, parent=None):
-        super().__init__(context, parent)
 
     def align_horizontal_at(self, view_position: QPoint) -> bool:
         return self._align_on_screen_axis(view_position, keep_screen_x=True)
@@ -37,7 +34,7 @@ class AlignNodesOperation(EditOperation):
 
         positions = {node.node_id: (node.x, reference.y, node.z) for node in nodes}
 
-        return self._push(autodrive_data, nodes, positions, tr("Match height"))
+        return self._push(autodrive_data, positions, tr("Match height"))
 
     def height_from_terrain_at(self, view_position: QPoint) -> bool:
         """Each selected node gets the terrain height at its position."""
@@ -67,7 +64,7 @@ class AlignNodesOperation(EditOperation):
             for node in nodes
         }
 
-        return self._push(autodrive_data, nodes, positions, tr("Height from heightmap"))
+        return self._push(autodrive_data, positions, tr("Height from heightmap"))
 
     def _align_on_screen_axis(self, view_position: QPoint, keep_screen_x: bool) -> bool:
         target = self._reference_and_selection(view_position)
@@ -83,13 +80,8 @@ class AlignNodesOperation(EditOperation):
         to_map, _ = to_screen.inverted()
         reference_on_screen = to_screen.map(QPointF(reference.x, reference.z))
 
-        follower = TerrainFollower(self.terrain_height_at)
-        follower.begin({node.node_id: (node.x, node.y, node.z) for node in nodes})
-
-        positions = {}
-
-        for node in nodes:
-            on_screen = to_screen.map(QPointF(node.x, node.z))
+        def aligned(x: float, z: float) -> tuple[float, float]:
+            on_screen = to_screen.map(QPointF(x, z))
 
             if keep_screen_x:
                 on_screen.setY(reference_on_screen.y())
@@ -97,34 +89,23 @@ class AlignNodesOperation(EditOperation):
                 on_screen.setX(reference_on_screen.x())
 
             on_map = to_map.map(on_screen)
-            new_x, new_z = on_map.x(), on_map.y()
-            start = (node.x, node.y, node.z)
 
-            positions[node.node_id] = (
-                new_x,
-                follower.height_at(node.node_id, start, new_x, new_z),
-                new_z,
-            )
+            return on_map.x(), on_map.y()
 
+        positions = TerrainFollower(self.terrain_height_at, nodes).moved(aligned)
         text = tr("Align horizontally") if keep_screen_x else tr("Align vertically")
 
-        return self._push(autodrive_data, nodes, positions, text)
+        return self._push(autodrive_data, positions, text)
 
     def _reference_and_selection(
         self, view_position: QPoint
     ) -> tuple[AutoDriveData, NodeData, list[NodeData]] | None:
-        autodrive_data = self.autodrive_data_provider()
+        target = self.editable_node_at(view_position)
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if target is None:
             return None
 
-        clicked_node = self.selection_coordinator.get_node_at(view_position)
-
-        if clicked_node is None:
-            return None
-
-        reference = autodrive_data.nodes[clicked_node.node_id]
-
+        autodrive_data, reference = target
         nodes = [
             autodrive_data.nodes[node_id]
             for node_id in sorted(self.node_selection.selected_node_ids)
@@ -138,14 +119,9 @@ class AlignNodesOperation(EditOperation):
         return autodrive_data, reference, nodes
 
     def _push(
-        self,
-        autodrive_data: AutoDriveData,
-        nodes: list[NodeData],
-        new_positions: dict[int, NodePosition],
-        text: str,
+        self, autodrive_data: AutoDriveData, positions: dict[int, NodePosition], text: str
     ) -> bool:
-        old_positions = {node.node_id: (node.x, node.y, node.z) for node in nodes}
-        command = MoveNodesCommand(autodrive_data, old_positions, new_positions, text=text)
+        command = MoveNodesCommand(autodrive_data, positions, text)
 
         if command.isObsolete():
             self.status_changed.emit(tr("The nodes are already aligned"))
@@ -153,7 +129,7 @@ class AlignNodesOperation(EditOperation):
 
         self.edit_history.push(command)
 
-        count = len(nodes)
+        count = len(positions)
         self.status_changed.emit(
             tr("{text}: 1 node", text=text)
             if count == 1

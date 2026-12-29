@@ -223,9 +223,7 @@ def test_a_failing_search_ends_with_an_error_message(route, monkeypatch):
 def test_waypoints_follow_moved_nodes_and_the_route_is_searched_again(route):
     route.find(1, 2)
 
-    route.history.push(
-        MoveNodesCommand(route.data, {2: (60, 0, 0)}, {2: (70, 0, 0)}, merge_key=None)
-    )
+    route.history.push(MoveNodesCommand(route.data, {2: (70, 0, 0)}))
     assert route.operation.route is None
     route.wait()
 
@@ -339,9 +337,7 @@ def test_waypoint_on_a_connection_follows_its_nodes_and_is_freed_with_the_connec
     add_road(route, (10, -90, -20), (11, -50, -20))
     route.operation.add_waypoint_on_connection(10, 11, -70, -20)
 
-    route.history.push(
-        MoveNodesCommand(route.data, {11: (-50, 0, -20)}, {11: (-50, 0, -40)}, merge_key=None)
-    )
+    route.history.push(MoveNodesCommand(route.data, {11: (-50, 0, -40)}))
     assert route.operation.waypoints[0] == Waypoint(-70, -30, connection=(10, 11), fraction=0.5)
 
     route.history.push(DeleteNodesCommand(route.data, [11]))

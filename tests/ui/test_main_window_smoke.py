@@ -82,9 +82,7 @@ def test_area_selection_selects_nodes(loaded_window, qapp):
 def push_move(window, end_x):
     data = window.project_coordinator.autodrive_data
     node = data.get_node(1)
-    window.edit_history.push(
-        MoveNodesCommand(data, {1: (node.x, node.y, node.z)}, {1: (end_x, node.y, node.z)})
-    )
+    window.edit_history.push(MoveNodesCommand(data, {1: (end_x, node.y, node.z)}))
 
 
 def test_undo_actions_start_disabled(window):

@@ -37,9 +37,9 @@ class StationOperation(EditOperation):
         self.height_for_new_node = height_for_new_node
 
     def create_for(self, stops: list[Stop]) -> bool:
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked or not stops:
+        if autodrive_data is None or not stops:
             return False
 
         answer = self.ask_choices(stops, autodrive_data)

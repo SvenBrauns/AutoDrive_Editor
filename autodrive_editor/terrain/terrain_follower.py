@@ -4,6 +4,8 @@ from collections.abc import Callable
 # there is no heightmap or the position is outside the map.
 TerrainHeightProvider = Callable[[float, float], float | None]
 
+Position = tuple[float, float, float]
+
 
 class TerrainFollower:
     """Lets moved nodes follow the terrain.
@@ -14,39 +16,29 @@ class TerrainFollower:
     is left unchanged.
     """
 
-    def __init__(self, terrain_height_at: TerrainHeightProvider | None = None):
-        self.terrain_height_at = terrain_height_at
+    def __init__(self, terrain_height_at: TerrainHeightProvider | None, nodes):
+        self.terrain_height_at = terrain_height_at or (lambda x, z: None)
+        self.starts: dict[int, Position] = {node.node_id: node.position for node in nodes}
+        self._start_heights = {
+            node.node_id: self.terrain_height_at(node.x, node.z) for node in nodes
+        }
 
-        self._offsets: dict[int, float] = {}
+    def moved(self, place: Callable[[float, float], tuple[float, float]]) -> dict[int, Position]:
+        """The new position of each node; `place` gives the new (x, z) for the one at the start."""
 
-    def begin(self, start_positions: dict[int, tuple[float, float, float]]):
-        """Remembers each node's height above the terrain."""
+        return {
+            node_id: self._moved(node_id, *place(x, z))
+            for node_id, (x, _, z) in self.starts.items()
+        }
 
-        self._offsets = {}
+    def _moved(self, node_id: int, x: float, z: float) -> Position:
+        start_x, y, start_z = self.starts[node_id]
+        start_height = self._start_heights[node_id]
 
-        if self.terrain_height_at is None:
-            return
+        if start_height is not None and (x, z) != (start_x, start_z):
+            height = self.terrain_height_at(x, z)
 
-        for node_id, (x, y, z) in start_positions.items():
-            terrain_height = self.terrain_height_at(x, z)
+            if height is not None:
+                y = height + (y - start_height)
 
-            if terrain_height is not None:
-                self._offsets[node_id] = y - terrain_height
-
-    def height_at(
-        self, node_id: int, start_position: tuple[float, float, float], new_x: float, new_z: float
-    ) -> float:
-        """Height for a node moved from its start position to
-        (new_x, new_z)."""
-
-        start_x, start_y, start_z = start_position
-
-        if (new_x, new_z) == (start_x, start_z) or node_id not in self._offsets:
-            return start_y
-
-        terrain_height = self.terrain_height_at(new_x, new_z)
-
-        if terrain_height is None:
-            return start_y
-
-        return terrain_height + self._offsets[node_id]
+        return x, y, z

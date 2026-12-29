@@ -153,8 +153,7 @@ def find_overlapping_nodes(autodrive_data: AutoDriveData, tolerance: float) -> l
                 for other in cells.get((neighbor_x, neighbor_z), ()):
                     for node in cell_nodes:
                         if node.node_id < other.node_id and (
-                            math.dist((node.x, node.y, node.z), (other.x, other.y, other.z))
-                            <= tolerance
+                            math.dist(node.position, other.position) <= tolerance
                         ):
                             _union(parents, node.node_id, other.node_id)
 
