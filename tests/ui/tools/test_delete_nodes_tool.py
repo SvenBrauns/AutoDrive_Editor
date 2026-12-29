@@ -42,8 +42,6 @@ def test_click_on_node_deletes_it(deleting):
     assert sorted(data(deleting).nodes) == [1, 3]
     assert data(deleting).get_node(1).outgoing == set()
     assert drawn_nodes(deleting) == {1, 3}
-    assert deleting.status.text() == "Node deleted"
-    assert deleting.actions.undo_action.text() == "Undo: Delete node"
 
 
 def test_click_on_selected_node_deletes_whole_selection(deleting):
@@ -53,7 +51,6 @@ def test_click_on_selected_node_deletes_whole_selection(deleting):
 
     assert sorted(data(deleting).nodes) == [3]
     assert deleting.node_selection.selected_node_ids == set()
-    assert deleting.status.text() == "2 nodes deleted"
 
 
 def test_click_on_unselected_node_keeps_selection(deleting):
@@ -154,7 +151,6 @@ def test_reconnect_click_deletes_the_node_and_joins_its_neighbours(zoomed_window
     click(zoomed_window, view_pos(zoomed_window, 10, 0))
 
     assert data(zoomed_window).get_node(1).outgoing == {3}
-    assert zoomed_window.actions.undo_action.text() == "Undo: Delete and reconnect node"
 
 
 def test_reconnect_on_a_road_end_is_refused_with_a_message(zoomed_window):

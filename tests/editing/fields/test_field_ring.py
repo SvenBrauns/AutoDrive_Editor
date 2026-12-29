@@ -1,20 +1,11 @@
 import math
 
 import pytest
+from outline_helpers import area, bounds
 
 from autodrive_editor.editing.fields.field_ring import FieldRingOptions, field_rings
 
 SQUARE = [(0, 0), (200, 0), (200, 100), (0, 100)]
-
-
-def area(ring) -> float:
-    following = ring[1:] + ring[:1]
-    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, following, strict=True)) / 2
-
-
-def bounds(ring):
-    xs, zs = zip(*ring, strict=True)
-    return min(xs), min(zs), max(xs), max(zs)
 
 
 @pytest.mark.parametrize(

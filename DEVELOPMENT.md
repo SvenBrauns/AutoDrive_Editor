@@ -39,9 +39,12 @@ autodrive_editor/
   editing/
     commands/   undoable changes to the data model
     operations/ editing workflows of the tools (move, connect, …) and of the generators
-    routes/     Find route: route finder on the drivability map, Dubins paths, route geometry,
-                nodes of found routes, rules where new pieces meet the network
-    junctions/  junction templates and the junction box
+    routes/     Find route: the ground's costs (route_ground), the search for one leg
+                (route_search), the finder (route_finder), the waypoints of a route or tree
+                (route_waypoints), Dubins paths, route geometry, nodes of found routes, rules
+                where new pieces meet the network
+    junctions/  junctions: the road lanes there (road_lanes), the turn curves
+                (junction_curves), the plan and its edit (junction), the junction box
     fields/     field rings: field outlines from the savegame's ground map, offset rings
     parking/    parking spots in sheds, bunker silos
     stations/   lanes and markers for station stops, yard road, fill type names
@@ -51,10 +54,12 @@ autodrive_editor/
     edit_context.py  EditContext and the EditOperation base class
     edit_history.py  shared undo/redo history, with plans as one undo step
     plan_changes.py  nodes the open plan changed, for the highlight
+    geometry.py   distances, headings and points along lines, shared by all generators
+    marker_pattern.py  checks the patterns of marker names and groups
   selection/    node selection
   measurement/  distance and angle measurement
   network_check/ checks that find problems in the network
-  project/      loading XML, map and heightmap
+  project/      loading XML, map and heightmap; the marker numbers the vehicles use; autosave
   game/         game folder and installation, the running game, map mods, files of the companion mod
   rendering/    map drawing
     spatial/    spatial indexes for nodes and connections
@@ -63,6 +68,7 @@ autodrive_editor/
     items/      other graphics items (grid, measurement)
   ui/
     main_window.py  main window, assembles all parts
+    map_tools.py  creates the operations' map tools, one per interaction mode
     file_controller.py  File menu: Open screen, save, save as route, load route, autosave
     map_import_controller.py  map import when a file opens, first start
     reload_controller.py  reload in the running game after saving
@@ -71,12 +77,12 @@ autodrive_editor/
     picture_capture_controller.py  game picture: map tiles from the running game via the companion mod
     network_check_controller.py  network check: runs it, fixes and ignores from the check dock
     update_controller.py  check for a newer version
-    actions/    tool catalog (tools, variants, keys), menus, toolbars, shortcuts
+    actions/    the actions (main_window_actions), menus, toolbars, tool catalog (tools, variants, keys), shortcuts
     map_view/   map view with zoom, rotation and area selection
-    tools/      mouse handling per tool
+    tools/      mouse handling per tool, shared base classes (area_drag_tool, node_click_tool) and preview items
     panels/     options bar, Open screen, docks (Inspector, Markers, Network check, Debug info), display options
     dialogs/    dialogs and the Settings pages
-    controls/   grid and rotation settings
+    controls/   grid and rotation settings, the input fields the dialogs share (inputs.py)
   settings/     settings kept between sessions, recently opened files
   i18n/         translation of the interface texts (tr(), German catalog)
   resources/    icons

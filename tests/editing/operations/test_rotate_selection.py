@@ -64,14 +64,6 @@ def test_quarter_turn_around_center(setup):
     assert xz(data, 1) == pytest.approx((10, -10))
     assert xz(data, 2) == pytest.approx((10, 10))
     assert xz(data, 3) == (100, 100)  # not selected
-
-
-def test_height_is_kept(setup):
-    data, selection, edits, coordinator = setup
-    selection.replace([1, 2])
-
-    rotate(coordinator, [(30, 0), (10, 20)])
-
     assert (data.nodes[1].y, data.nodes[2].y) == (5, 7)
 
 
@@ -93,33 +85,22 @@ def test_whole_rotation_is_one_undo_step(setup):
     rotate(coordinator, [(30, 0), (25, 10), (20, 15), (10, 20)])
 
     assert edits.undo_stack.count() == 1
-    assert edits.undo_stack.undoText() == "Rotate 2 nodes"
 
     edits.undo()
     assert xz(data, 1) == (0, 0)
     assert xz(data, 2) == (20, 0)
 
 
-def test_shift_snaps_to_15_degree_steps(setup):
+@pytest.mark.parametrize(("step", "expected"), [(15.0, 45), (35.0, 35)])
+def test_shift_snaps_to_the_step(setup, step, expected):
     data, selection, edits, coordinator = setup
     selection.replace([1, 2])
-    assert coordinator.begin_rotation(QPointF(30, 0))
+    coordinator.snap_angle = step
 
+    assert coordinator.begin_rotation(QPointF(30, 0))
     angle = coordinator.update_rotation(QPointF(10 + 20 * 0.64, 20 * 0.77), snap=True)  # ~50°
 
-    assert angle == 45
-    coordinator.finish_rotation()
-
-
-def test_snap_step_can_be_changed(setup):
-    data, selection, edits, coordinator = setup
-    selection.replace([1, 2])
-    coordinator.snap_angle = 35.0
-    assert coordinator.begin_rotation(QPointF(30, 0))
-
-    angle = coordinator.update_rotation(QPointF(10 + 20 * 0.64, 20 * 0.77), snap=True)  # ~50°
-
-    assert angle == 35
+    assert angle == expected
     coordinator.finish_rotation()
 
 

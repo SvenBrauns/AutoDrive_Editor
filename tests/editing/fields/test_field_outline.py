@@ -2,6 +2,7 @@ import math
 
 import pytest
 from field_ground_helpers import ground_file_bytes
+from outline_helpers import area, bounds
 
 from autodrive_editor.editing.fields.field_outline import FieldOutlines
 from autodrive_editor.file_io.field_ground import FieldGround
@@ -11,16 +12,6 @@ def outlines(fields) -> FieldOutlines:
     """A map of 128 × 128 pixels, 64 × 64 m: pixel (c, r) is at (c / 2 - 32, r / 2 - 32)."""
 
     return FieldOutlines(FieldGround(ground_file_bytes(fields)), 0.5)
-
-
-def area(outline) -> float:
-    following = outline[1:] + outline[:1]
-    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(outline, following, strict=True)) / 2
-
-
-def bounds(outline):
-    xs, zs = zip(*outline, strict=True)
-    return min(xs), min(zs), max(xs), max(zs)
 
 
 def test_a_straight_field_gets_its_edges_clockwise():

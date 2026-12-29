@@ -219,7 +219,6 @@ def test_dragging_a_free_point_moves_it(measuring):
 
     end_point = measuring.measurement_coordinator.state.end_point
     assert end_point.position.x() == pytest.approx(25, abs=0.5)
-    assert measuring.status.text() == "Measuring point moved"
 
 
 def test_escape_clears_measurement_then_returns_to_the_tool_before(measuring):

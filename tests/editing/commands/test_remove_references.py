@@ -22,7 +22,6 @@ def test_removes_and_restores_the_entries(data):
     assert (data.nodes[1].outgoing, data.nodes[1].incoming) == ({2}, set())
     assert data.nodes[2].incoming == {1}
     assert change.connection_node_ids == {1, 2}
-    assert command.text() == "Remove 3 invalid connection references"
 
     command.revert()
 

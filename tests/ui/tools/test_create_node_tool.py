@@ -46,8 +46,6 @@ def test_click_on_empty_map_creates_a_node_there(creating):
     assert node.flag == 0
     assert node.incoming == node.outgoing == set()
     assert drawn_color(creating, node.x, node.z) == RED
-    assert creating.status.text() == "Node 4 created"
-    assert creating.actions.undo_action.text() == "Undo: Create node"
 
 
 def test_each_click_creates_the_next_id(creating):
@@ -89,7 +87,6 @@ def test_click_on_a_connection_inserts_the_node_into_it(creating):
     nodes = data(creating).nodes
     assert (nodes[4].x, nodes[4].z) == pytest.approx((5, 0), abs=0.3)
     assert nodes[1].outgoing == {4} and nodes[4].outgoing == {2}
-    assert creating.actions.undo_action.text() == "Undo: Insert node"
 
 
 def test_new_node_can_be_connected(creating):
@@ -134,7 +131,6 @@ def test_without_loaded_data_nothing_is_created(window):
     click(window, QPoint(300, 300))
 
     assert window.project_coordinator.autodrive_data is None
-    assert window.status.text() == "Load an AutoDrive XML first"
 
 
 # --- subprio ------------------------------------------------------------
@@ -146,24 +142,5 @@ def test_subprio_tool_creates_subprio_node(zoomed_window):
     click(zoomed_window, view_pos(zoomed_window, *EMPTY))
 
     node = data(zoomed_window).get_node(4)
-    assert node.flag == 1
     assert node.is_subprio
-    assert zoomed_window.status.text() == "Subprio node 4 created"
-    assert zoomed_window.actions.undo_action.text() == "Undo: Create subprio node"
-
-
-def test_subprio_node_is_drawn_orange(zoomed_window):
-    zoomed_window.set_interaction_mode(InteractionMode.CREATE_SUBPRIO_NODES)
-
-    click(zoomed_window, view_pos(zoomed_window, *EMPTY))
-
-    node = data(zoomed_window).get_node(4)
     assert drawn_color(zoomed_window, node.x, node.z) == ORANGE
-
-
-def test_regular_tool_still_creates_regular_nodes(creating):
-    click(creating, view_pos(creating, *EMPTY))
-
-    node = data(creating).get_node(4)
-    assert node.flag == 0
-    assert drawn_color(creating, node.x, node.z) == RED

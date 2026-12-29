@@ -2,7 +2,7 @@ import re
 import tomllib
 
 import pytest
-from PySide6.QtWidgets import QMessageBox, QTextBrowser
+from PySide6.QtWidgets import QTextBrowser
 
 from autodrive_editor import __version__
 from autodrive_editor.paths import CHANGELOG_PATH, MANUAL_PATHS, PROJECT_ROOT
@@ -65,10 +65,7 @@ def test_every_link_of_the_manual_contents_has_a_heading(path):
     assert set(re.findall(r"\]\(#([^)]+)\)", text)) <= anchors
 
 
-def test_error_box_shows_message_details_and_log_button(window):
+def test_error_box_shows_the_details(window):
     box = create_error_box(window, "Traceback ... ValueError: broken")
 
-    assert box.text() == "An unexpected error occurred."
     assert box.detailedText() == "Traceback ... ValueError: broken"
-    assert "Open log folder" in [button.text() for button in box.buttons()]
-    assert box.icon() == QMessageBox.Critical

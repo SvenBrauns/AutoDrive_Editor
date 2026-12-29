@@ -55,3 +55,9 @@ class PaintedScene:
         row = round((z - self.source.top()) * self.scale)
 
         return self.image.pixelColor(column, row).name()
+
+
+def near(color, expected, tolerance=12):
+    """Whether two (r, g, b) colors are about the same, e.g. after compression."""
+
+    return all(abs(a - b) <= tolerance for a, b in zip(color, expected, strict=True))

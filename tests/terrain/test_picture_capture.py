@@ -3,6 +3,7 @@ from concurrent.futures import Executor, Future
 from datetime import datetime
 
 import pytest
+from drawing_helpers import near
 from PIL import Image
 
 from autodrive_editor.game import editor_link
@@ -72,10 +73,6 @@ def poll(capture, now=NOW):
 def color(picture, level, col, row):
     with Image.open(picture.tile_path(level, col, row)) as image:
         return image.convert("RGB").getpixel((0, 0))
-
-
-def near(color, expected, tolerance=12):
-    return all(abs(a - b) <= tolerance for a, b in zip(color, expected, strict=True))
 
 
 def test_tiles_of_the_whole_map_row_by_row():

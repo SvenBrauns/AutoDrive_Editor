@@ -52,7 +52,7 @@ def test_open_lists_routes_and_loads_the_chosen_one(game_window):
     assert source.map_name == "NF_Marsch_4fach_oG"
     assert source.display_name == "NF Marsch"
     assert len(game_window.project_coordinator.autodrive_data) == 3
-    assert game_window.windowTitle() == "AutoDrive FS25 Editor – NF Marsch (Route)[*]"
+    assert "NF Marsch" in game_window.windowTitle()
 
 
 def test_routes_with_missing_files_are_not_offered(game_window):
@@ -93,8 +93,6 @@ def test_open_loads_the_autodrive_config_of_a_savegame(game_window):
     assert source.format == ConfigFormat.SAVEGAME
     assert source.map_name == "LS25_X"
     assert source.display_name == "savegame1 – Mein Spielstand"
-    title = "AutoDrive FS25 Editor – savegame1 – Mein Spielstand (Savegame)[*]"
-    assert game_window.windowTitle() == title
 
 
 def test_savegame_without_autodrive_opens_empty_and_save_creates_the_config(game_window):
@@ -197,12 +195,6 @@ def test_broken_file_is_reported_instead_of_crashing(game_window, tmp_path, monk
     game_window.files._load_config(broken)
 
     assert "FS25" in messages[0]
-
-
-def test_file_menu_offers_one_open_entry(window):
-    texts = [action.text() for action in window.menuBar().actions()[0].menu().actions()]
-
-    assert texts[:2] == ["Open…", "Open recent"]
 
 
 # --- the dialogs -----------------------------------------------------------

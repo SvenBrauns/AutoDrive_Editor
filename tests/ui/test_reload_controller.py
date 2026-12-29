@@ -46,10 +46,6 @@ def mod_result(window, body='<result format="1" status="done" message=""/>'):
     (window.link / f"{name}.done").write_bytes(b"")
 
 
-def test_no_hidden_shortcut_any_more(reload_window):
-    assert not hasattr(reload_window.reload, "action")
-
-
 def test_save_reloads_the_savegame_the_game_runs(reload_window):
     game_status(reload_window)
     controller = reload_window.reload

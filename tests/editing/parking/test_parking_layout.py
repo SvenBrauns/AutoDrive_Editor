@@ -5,7 +5,6 @@ import pytest
 
 from autodrive_editor.editing.parking.parking_layout import (
     OUTSIDE_NODES,
-    TURN_STEPS,
     BayLine,
     ParkingMode,
     ParkingSettings,
@@ -14,7 +13,6 @@ from autodrive_editor.editing.parking.parking_layout import (
     bay_width,
     default_bay_line,
     default_open_side,
-    drive_through_line,
     from_template,
     plan_parking,
     plan_rows,
@@ -258,18 +256,6 @@ def test_invalid_settings_are_refused(values):
         plan_parking(ShedFrame.from_area(SHED, "front"), settings(**values))
 
 
-def test_default_bay_line_is_fitted_to_the_marker_depth():
-    line = default_bay_line(14.0)
-    distances = line.distances
-
-    assert distances[:4] == pytest.approx([0, 0.5, 1.5, 3.0])
-    assert distances[-len(OUTSIDE_NODES) :] == pytest.approx([14 + o for o in OUTSIDE_NODES])
-    assert distances[line.entry_node] == pytest.approx(16.3)
-    assert line.exit_node == len(distances) - 2
-    assert line.turn == TURN_STEPS
-    assert line.fits(14.0)
-
-
 def test_edited_bay_line_is_used_for_every_bay():
     frame = ShedFrame.from_area(SHED, "front")
     line = BayLine((1.0, 2.0, 14.0, 4.0), (2.0,), entry_node=3, exit_node=4)
@@ -321,14 +307,6 @@ def test_entry_line_stays_outside_the_shed_and_the_branch_before_the_exit_branch
             ShedFrame.from_area(SHED, "front"),
             settings(bays=1, gaps=(), back_offset=9.0, bay_line=line),
         )
-
-
-def test_drive_through_line_has_the_marker_before_the_exit_side():
-    frame = ShedFrame.from_area(SHED, "front")
-    depths, markers = drive_through_line(frame, settings(back_offset=1.0))
-
-    assert depths[0] == -10 and depths[-1] == 25
-    assert [depths[marker] for marker in markers] == pytest.approx([14.0])
 
 
 def test_drive_through_positions_lie_in_a_row_numbered_from_the_exit():

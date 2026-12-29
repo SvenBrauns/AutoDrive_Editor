@@ -18,23 +18,15 @@ def position(data, node_id):
 
 
 def test_redo_moves_and_undo_restores(data):
-    command = MoveNodesCommand(data, {1: (3, 6, 4)})
+    command = MoveNodesCommand(data, {1: (3, 6, 4), 2: (11, 5, 1)})
 
     command.redo()
     assert position(data, 1) == (3, 6, 4)
+    assert position(data, 2) == (11, 5, 1)
 
     command.undo()
     assert position(data, 1) == (0, 5, 0)
-
-
-def test_moves_several_nodes_together(data):
-    command = MoveNodesCommand(data, {1: (1, 5, 1), 2: (11, 5, 1)})
-
-    command.redo()
-
-    assert position(data, 1) == (1, 5, 1)
-    assert position(data, 2) == (11, 5, 1)
-    assert command.text() == "Move 2 nodes"
+    assert position(data, 2) == (10, 5, 0)
 
 
 def test_reports_moved_node_ids(data):

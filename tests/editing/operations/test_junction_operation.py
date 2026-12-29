@@ -225,18 +225,6 @@ def test_auto_stem_is_two_way_on_a_single_lane(qapp):
     assert fixture.operation.preview.gap == 0.0
 
 
-def add_west_bound_lane(data):
-    """A west-bound lane at z = -4 (IDs 101–113) beside the fixture's road."""
-
-    for index, x in enumerate(range(60, -61, -10)):
-        data.add_node(NodeData(101 + index, x, 0, -4))
-
-        if index:
-            write_connection_state(
-                data, 100 + index, 101 + index, CONNECTION_STATES[ConnectionType.REGULAR]
-            )
-
-
 def test_moving_along_the_road_moves_the_junction_and_keeps_the_stem_square(qapp):
     fixture = Fixture(qapp)
 
@@ -308,8 +296,7 @@ def test_dropping_the_tip_on_a_node_joins_it(qapp):
 
 
 def test_auto_stem_is_two_way_when_the_tip_joins_a_two_way_road(qapp):
-    fixture = Fixture(qapp)
-    add_west_bound_lane(fixture.data)
+    fixture = Fixture(qapp, two_lanes=True)
     fixture.data.add_node(NodeData(500, 10.0, 0, 30.0))
     fixture.data.add_node(NodeData(501, 20.0, 0, 30.0))
     fixture.data.add_node(NodeData(502, 10.0, 0, 40.0))

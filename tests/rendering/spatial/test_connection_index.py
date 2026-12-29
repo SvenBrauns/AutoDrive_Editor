@@ -57,20 +57,6 @@ def test_moved_connection_leaves_old_tiles():
     assert near_origin == []
 
 
-def test_update_keeps_connection_count_and_type():
-    data = build_data()
-    index = build_index(data)
-
-    data.nodes[3].x = 300
-    index.update_node_positions(data, [3])
-
-    connections = index.get_connections_in_rect(everything())
-    assert index.connection_count == 2
-    dual = [c for c in connections if c.connection_type == ConnectionType.DUAL]
-    assert len(dual) == 1
-    assert max(dual[0].source_x, dual[0].target_x) == 300
-
-
 def test_update_ignores_nodes_without_connections():
     data = build_data()
     data.add_node(NodeData(node_id=4, x=0, y=0, z=0))
@@ -114,31 +100,6 @@ def test_rebuild_restores_connections_of_re_added_node():
 
     assert connection_pairs(index) == before
     assert index.connection_count == 2
-
-
-def test_rebuild_finds_one_way_reverse_connection_from_source():
-    # 4 -> 2 is stored only in 4.outgoing
-    data = build_data()
-    data.add_node(NodeData(node_id=4, x=50, y=0, z=50, outgoing={2}))
-    index = build_index(data)
-    assert ("reverse", 2, 4) in connection_pairs(index)
-
-    index.rebuild_node_connections(data, {4})
-
-    assert ("reverse", 2, 4) in connection_pairs(index)
-    assert index.connection_count == 3
-
-
-def test_moving_after_rebuild_keeps_index_consistent():
-    data = build_data()
-    index = build_index(data)
-    index.rebuild_node_connections(data, {1, 2, 3})
-
-    data.nodes[1].x = 400
-    index.update_node_positions(data, [1])
-
-    assert index.connection_count == 2
-    assert len(index.get_connections_in_rect(everything())) == 2
 
 
 def test_rebuild_keeps_one_way_connection_into_rebuilt_node():

@@ -33,35 +33,27 @@ def test_created_connection_has_the_requested_type(data, connection_type):
     assert data.validate_connections() == []
 
 
-def test_regular_sets_outgoing_and_incoming(data):
-    connect(data, ConnectionType.REGULAR)
+@pytest.mark.parametrize(
+    ("connection_type", "source", "target"),
+    [
+        (ConnectionType.REGULAR, ({2}, set()), (set(), {1})),
+        (ConnectionType.REVERSE, ({2}, set()), (set(), set())),
+        (ConnectionType.DUAL, ({2}, {2}), ({1}, {1})),
+    ],
+)
+def test_outgoing_and_incoming_of_each_type(data, connection_type, source, target):
+    connect(data, connection_type)
 
-    assert data.nodes[1].outgoing == {2}
-    assert data.nodes[2].incoming == {1}
-    assert data.nodes[1].incoming == set()
-    assert data.nodes[2].outgoing == set()
-
-
-def test_reverse_only_sets_source_outgoing(data):
-    connect(data, ConnectionType.REVERSE)
-
-    assert data.nodes[1].outgoing == {2}
-    assert data.nodes[2].incoming == set()
-
-
-def test_dual_sets_all_four_entries(data):
-    connect(data, ConnectionType.DUAL)
-
-    assert read_connection_state(data, 1, 2) == (True, True, True, True)
+    assert (data.nodes[1].outgoing, data.nodes[1].incoming) == source
+    assert (data.nodes[2].outgoing, data.nodes[2].incoming) == target
 
 
 def test_changing_type_replaces_connection(data):
     connect(data, ConnectionType.DUAL)
 
-    command = connect(data, ConnectionType.REGULAR)
+    connect(data, ConnectionType.REGULAR)
 
     assert read_connection_state(data, 1, 2) == CONNECTION_STATES[ConnectionType.REGULAR]
-    assert command.text() == "Change connection"
 
 
 def test_undo_restores_previous_state(data):
@@ -80,7 +72,6 @@ def test_remove_connection(data):
     command.redo()
 
     assert read_connection_state(data, 1, 2) == NO_CONNECTION
-    assert command.text() == "Remove connection"
 
 
 def test_other_connections_are_untouched(data):

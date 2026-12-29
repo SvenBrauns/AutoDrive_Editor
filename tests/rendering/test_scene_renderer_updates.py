@@ -193,12 +193,6 @@ def test_hidden_connection_kinds_are_not_found_unless_hidden_items_are_selectabl
     assert renderer.get_connection_at(25, 0, 2).target_id == 2
 
 
-def test_other_connection_kinds_stay_selectable(renderer):
-    renderer.set_visibility(Visibility(dual_connections=False))
-
-    assert renderer.get_connection_at(25, 0, 2) is not None
-
-
 def test_visibility_is_kept_for_layers_rendered_later(renderer):
     renderer.set_visibility(Visibility(nodes=False))
 

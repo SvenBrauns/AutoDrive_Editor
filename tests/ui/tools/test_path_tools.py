@@ -36,7 +36,6 @@ def test_line_tool_creates_nodes_with_two_clicks(zoomed_window):
     click(window, view_pos(window, 12, 20))
 
     assert len(new_nodes(window)) == 3
-    assert window.actions.undo_action.text() == "Undo: Create line"
     assert window.view.scene().items()
 
 

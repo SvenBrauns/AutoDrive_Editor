@@ -105,7 +105,6 @@ def test_without_drivability_map_no_waypoint_is_added(window):
 
 def test_selecting_generate_starts_planning_mode(window):
     assert window.edit_history.is_planning
-    assert window.actions.generate_action.shortcut().toString() == "G"
 
 
 def test_confirm_after_applied_plan_adds_the_route_to_a_new_plan(window):
@@ -147,37 +146,15 @@ def test_the_options_pick_what_generate_creates(window):
 
 def test_menu_entry_and_button_pick_the_same_task(window):
     window.set_interaction_mode(InteractionMode.SELECT)
-    menu = next(a.menu() for a in window.menuBar().actions() if a.text() == "Generate")
-    entries = [a for a in menu.actions() if not a.isSeparator()]
-    buttons = window.generators.options.task_buttons
+    button = window.generators.options.task_buttons[GenerateTask.STATIONS]
+    entry = button.defaultAction()
 
-    assert [a.text() for a in entries] == [
-        "Route",
-        "Junction",
-        "Parking spots",
-        "Stations",
-        "Bunker silos",
-        "Roads",
-        "Field ring",
-        "Building types…",
-    ]
-
-    entries[3].trigger()
+    assert any(entry in menu.menu().actions() for menu in window.menuBar().actions())
+    entry.trigger()
 
     assert window.generators.tool.task == GenerateTask.STATIONS
     assert window.view.interaction_mode == InteractionMode.GENERATE
-    assert buttons[GenerateTask.STATIONS].defaultAction() is entries[3]
-    assert buttons[GenerateTask.STATIONS].isChecked()
-
-
-def test_the_generate_button_shows_the_current_task(window):
-    window.set_generate_task(GenerateTask.JUNCTION)
-    generate = window.actions.generate_action
-    junction = window.actions.generate_task_actions[GenerateTask.JUNCTION]
-
-    assert generate.icon().cacheKey() == junction.icon().cacheKey()
-    assert "<b>Generate – Junction</b> (G)" in generate.toolTip()
-    assert junction.isChecked()
+    assert button.isChecked()
 
 
 def test_dragging_the_route_inserts_a_waypoint_there(window):

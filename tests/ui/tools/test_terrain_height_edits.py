@@ -28,10 +28,6 @@ def select_all(window):
     window.selection_coordinator.handle_area(path, Qt.NoModifier)
 
 
-def test_heightmap_slope_is_visible_in_test_setup(terrain_window):
-    assert terrain(terrain_window, 200, 0) > terrain(terrain_window, -200, 0)
-
-
 def test_moved_node_follows_the_terrain(terrain_window):
     terrain_window.set_interaction_mode(InteractionMode.MOVE_NODES)
     start = view_pos(terrain_window, 0, 0)

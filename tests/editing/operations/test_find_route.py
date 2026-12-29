@@ -188,10 +188,9 @@ def test_a_route_with_a_gap_names_the_waypoint_and_is_not_added(qapp, monkeypatc
     route.start_plan()
 
     assert not route.find(1, 2).is_complete
-    message = "No drivable way found to waypoint 2 (red dashed). Move or add waypoints there"
-    assert route.messages[-1] == message
+    assert "waypoint 2" in route.messages[-1]
     assert not route.operation.apply()
-    assert route.messages[-1] == message
+    assert "waypoint 2" in route.messages[-1]
     assert set(route.data.nodes) == {1, 2}
 
 

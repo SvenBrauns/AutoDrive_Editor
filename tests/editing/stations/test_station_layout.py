@@ -51,49 +51,24 @@ def test_lane_runs_along_the_arrow_with_a_node_at_the_stop():
     assert index == 2
 
 
-def test_heading_zero_points_up_the_map():
-    points, _ = lane_points(stop(), StationSettings(5, 5, 5, 0), 0)
+@pytest.mark.parametrize(
+    ("before", "after", "marker", "heading", "first", "at_marker", "last"),
+    [
+        (5, 5, 0, 0, (100, 205), (100, 200), (100, 195)),
+        (10, 5, 0, 270, (110, 200), (100, 200), (95, 200)),
+        (7, 3, 0, 90, (93, 200), (100, 200), (103, 200)),
+        (0, 5, 0, 90, (100, 200), (100, 200), (105, 200)),
+        (5, 0, 0, 90, (95, 200), (100, 200), (100, 200)),
+        (5, 5, 8, 90, (95, 200), (108, 200), (113, 200)),
+        (0, 0, 8, 90, (100, 200), (108, 200), (108, 200)),
+    ],
+    ids=["up", "west", "uneven", "none before", "none after", "marker past", "marker at the end"],
+)
+def test_lane_ends_and_marker(before, after, marker, heading, first, at_marker, last):
+    points, index = lane_points(stop(), StationSettings(before, after, 5, marker), heading)
 
-    assert points == [pytest.approx(p) for p in [(100, 5, 205), (100, 5, 200), (100, 5, 195)]]
-
-
-def test_lane_heading_west_starts_east_of_the_stop():
-    points, index = lane_points(stop(), StationSettings(10, 5, 5, 0), 270)
-
-    assert points[0] == pytest.approx((110, 5, 200))
-    assert points[-1] == pytest.approx((95, 5, 200))
-    assert points[index] == pytest.approx((100, 5, 200))
-
-
-def test_stop_node_stays_at_the_stop_when_the_spacing_does_not_divide_the_lane():
-    points, index = lane_points(stop(), StationSettings(7, 3, 5, 0), 90)
-
-    assert points[index] == pytest.approx((100, 5, 200))
-    assert points[0] == pytest.approx((93, 5, 200))
-    assert points[-1] == pytest.approx((103, 5, 200))
-
-
-def test_lane_without_length_before_or_after_starts_or_ends_at_the_stop():
-    points, index = lane_points(stop(), StationSettings(0, 5, 5, 0), 90)
-    assert index == 0 and points[0] == pytest.approx((100, 5, 200))
-
-    points, index = lane_points(stop(), StationSettings(5, 0, 5, 0), 90)
-    assert index == len(points) - 1 and points[-1] == pytest.approx((100, 5, 200))
-
-
-def test_marker_lies_the_offset_past_the_stop_and_the_lane_goes_on_after_it():
-    points, index = lane_points(stop(), StationSettings(5, 5, 5, 8), 90)
-
-    assert points[index] == pytest.approx((108, 5, 200))
-    assert points[0] == pytest.approx((95, 5, 200))
-    assert points[-1] == pytest.approx((113, 5, 200))
-
-
-def test_marker_without_lane_before_still_starts_at_the_stop():
-    points, index = lane_points(stop(), StationSettings(0, 0, 5, 8), 90)
-
-    assert points[0] == pytest.approx((100, 5, 200))
-    assert index == len(points) - 1 and points[-1] == pytest.approx((108, 5, 200))
+    ends = [(x, z) for x, _, z in (points[0], points[index], points[-1])]
+    assert ends == [pytest.approx(p) for p in (first, at_marker, last)]
 
 
 def test_a_dragged_end_bends_its_leg_in_one_arc_from_the_stop():

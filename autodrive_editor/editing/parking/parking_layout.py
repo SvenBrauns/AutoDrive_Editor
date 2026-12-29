@@ -268,10 +268,13 @@ def from_template(values: dict) -> ParkingSettings:
 
     try:
         line = values["bay_line"]
-        # Older templates lack some of the fields.
-        plain = {
-            name: kind(values[name]) for name, kind in TEMPLATE_FIELDS.items() if name in values
-        }
+        # Older templates lack these fields.
+        values = {
+            "positions": 1,
+            "position_spacing": DEFAULT_POSITION_SPACING,
+            "silo": False,
+        } | values
+        plain = {name: kind(values[name]) for name, kind in TEMPLATE_FIELDS.items()}
         settings = ParkingSettings(
             mode=ParkingMode(values["mode"]),
             gaps=tuple(float(gap) for gap in values["gaps"]),

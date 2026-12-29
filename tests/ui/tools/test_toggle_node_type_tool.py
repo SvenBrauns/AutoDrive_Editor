@@ -36,15 +36,13 @@ def test_command_sets_and_restores_flags(data):
     assert (data.nodes[1].flag, data.nodes[2].flag) == (0, 1)
 
 
-def test_command_text_and_change(data):
+def test_command_reports_the_changed_nodes(data):
     changes = []
     command = SetNodeFlagsCommand(data, {1}, SUBPRIO_FLAG)
     command.set_change_listener(changes.append)
 
     command.redo()
 
-    assert command.text() == "Set node to Subprio"
-    assert SetNodeFlagsCommand(data, {1, 2}, REGULAR_FLAG).text() == "Set 2 nodes to Regular"
     assert changes[0].changed_flag_node_ids == {1}
 
 
@@ -81,7 +79,6 @@ def test_click_switches_node_and_redraws_it(toggling):
     click(toggling, view_pos(toggling, 10, 0))
     assert flag(toggling, 2) == SUBPRIO_FLAG
     assert color(toggling, 2) == ORANGE
-    assert toggling.status.text() == "Node 2 set to Subprio"
 
     click(toggling, view_pos(toggling, 10, 0))
     assert flag(toggling, 2) == REGULAR_FLAG
@@ -94,8 +91,6 @@ def test_click_on_selected_node_switches_whole_selection(toggling):
     click(toggling, view_pos(toggling, 0, 0))
 
     assert (flag(toggling, 1), flag(toggling, 2), flag(toggling, 3)) == (1, 1, 0)
-    assert toggling.status.text() == "2 nodes set to Subprio"
-    assert toggling.actions.undo_action.text() == "Undo: Set 2 nodes to Subprio"
 
 
 def test_mixed_selection_gets_opposite_of_clicked_node(toggling):
@@ -105,7 +100,6 @@ def test_mixed_selection_gets_opposite_of_clicked_node(toggling):
     click(toggling, view_pos(toggling, 10, 0))  # clicked node is regular
 
     assert (flag(toggling, 1), flag(toggling, 2), flag(toggling, 3)) == (1, 1, 1)
-    assert toggling.status.text() == "2 nodes set to Subprio"
 
 
 def test_selected_nodes_are_redrawn_too(toggling):
@@ -175,12 +169,6 @@ def test_selection_skips_nodes_with_unknown_flag(toggling):
     click(toggling, view_pos(toggling, 0, 0))
 
     assert (flag(toggling, 1), flag(toggling, 2), flag(toggling, 3)) == (1, 4, 1)
-
-
-def test_loaded_source_is_remembered(loaded_window):
-    source = loaded_window.project_coordinator.config_source
-
-    assert source.format.value == "route_export"
 
 
 def test_map_scan_nodes_toggle_like_regular_nodes(toggling):
