@@ -64,6 +64,17 @@ def test_release_shows_the_tip_handle_and_enter_adds_the_junction(window):
     assert tool.preview.path is None and not tip.isVisible()
 
 
+def test_the_first_press_after_applying_a_plan_hits_the_road(window, qapp):
+    """The press starts the next plan, whose bar moves the map down under the pointer."""
+
+    window.edit_history.apply_plan()
+    qapp.processEvents()
+
+    drag(window, view_pos(window, 5, 0), view_pos(window, 5, 15))
+
+    assert window.junction_operation.is_bending
+
+
 def test_dragging_the_tip_bends_the_stem_and_a_click_away_adds_it(window):
     data = window.project_coordinator.autodrive_data
     drag(window, view_pos(window, 5, 0), view_pos(window, 5, 15))
