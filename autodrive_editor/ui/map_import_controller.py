@@ -21,7 +21,7 @@ from autodrive_editor.settings.app_settings import AppSettings
 from autodrive_editor.terrain.game_picture import PICTURE_FOLDER
 from autodrive_editor.terrain.map_cache import CachedMap, MapCache, folder_size, map_stamp
 from autodrive_editor.ui.dialogs.first_start_dialog import FirstStartDialog
-from autodrive_editor.ui.dialogs.messages import APP_TITLE, inform
+from autodrive_editor.ui.dialogs.messages import APP_TITLE, confirm, inform
 
 
 class MapImportController(QObject):
@@ -179,11 +179,7 @@ class MapImportController(QObject):
                 "Its game picture ({size} MB) is deleted too.", size=f"{picture_bytes / 1e6:.0f}"
             )
 
-        answer = QMessageBox.question(
-            self.window, APP_TITLE, text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No
-        )
-
-        return answer == QMessageBox.Yes
+        return confirm(self.window, text)
 
     def use_for_open_file(self, cached: CachedMap):
         """Settings → Maps → Use this map for the open file; remembered for that file."""

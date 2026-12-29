@@ -1,19 +1,15 @@
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QComboBox, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QPushButton, QWidget
 
 from autodrive_editor.editing.parallel_lane import ParallelLaneOptions
 from autodrive_editor.i18n import tr
-from autodrive_editor.model.autodrive_data import REGULAR_FLAG, SUBPRIO_FLAG
-
-
-def _metres_box(parent, minimum: float, maximum: float, tooltip: str) -> QDoubleSpinBox:
-    box = QDoubleSpinBox(parent)
-    box.setRange(minimum, maximum)
-    box.setSingleStep(0.5)
-    box.setDecimals(1)
-    box.setSuffix(" m")
-    box.setToolTip(tooltip)
-    return box
+from autodrive_editor.ui.controls.inputs import (
+    choice_box,
+    flag_box,
+    number_box,
+    option_row,
+    show_value,
+)
 
 
 class ParallelLaneOptionsWidget(QWidget):
@@ -26,47 +22,35 @@ class ParallelLaneOptionsWidget(QWidget):
     def __init__(self, options: ParallelLaneOptions, parent=None):
         super().__init__(parent)
 
-        self.distance_box = _metres_box(self, 0.5, 100.0, tr("Distance of the new lane"))
-        self.direction_box = QComboBox(self)
-        self.direction_box.setToolTip(tr("Driving direction of the new lane"))
-        self.direction_box.addItem(tr("Same"), False)
-        self.direction_box.addItem(tr("Opposite"), True)
-        self.spacing_box = _metres_box(self, 0.5, 100.0, tr("Spacing of the new nodes"))
-        self.flag_box = QComboBox(self)
-        self.flag_box.setToolTip(tr("Type of the new nodes"))
-        self.flag_box.addItem("Regular", REGULAR_FLAG)
-        self.flag_box.addItem("Subprio", SUBPRIO_FLAG)
+        self.distance_box = number_box(options.distance, 0.5, 100.0, tr("Distance of the new lane"))
+        self.direction_box = choice_box(
+            ((False, tr("Same")), (True, tr("Opposite"))),
+            options.opposite,
+            tr("Driving direction of the new lane"),
+        )
+        self.spacing_box = number_box(options.spacing, 0.5, 100.0, tr("Spacing of the new nodes"))
+        self.flag_box = flag_box(options.flag)
 
-        apply_button = QPushButton(tr("Apply"), self)
+        apply_button = QPushButton(tr("Apply"))
         apply_button.setToolTip(tr("Create the lane (Enter)"))
-        apply_button.clicked.connect(self.apply_requested.emit)
+        apply_button.clicked.connect(self.apply_requested)
 
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-
-        for title, widget in (
+        option_row(
             (tr("Lane distance"), self.distance_box),
             (tr("Direction"), self.direction_box),
             (tr("Spacing"), self.spacing_box),
             (tr("Node type"), self.flag_box),
+            apply_button,
+            parent=self,
+        )
+
+        for signal in (
+            self.distance_box.valueChanged,
+            self.spacing_box.valueChanged,
+            self.direction_box.currentIndexChanged,
+            self.flag_box.currentIndexChanged,
         ):
-            layout.addWidget(QLabel(title, self))
-            layout.addWidget(widget)
-            layout.addSpacing(8)
-
-        layout.addWidget(apply_button)
-        layout.addStretch(1)
-
-        self.distance_box.setValue(options.distance)
-        self.direction_box.setCurrentIndex(self.direction_box.findData(options.opposite))
-        self.spacing_box.setValue(options.spacing)
-        self.flag_box.setCurrentIndex(self.flag_box.findData(options.flag))
-
-        for box in (self.distance_box, self.spacing_box):
-            box.valueChanged.connect(self._emit_options)
-
-        for box in (self.direction_box, self.flag_box):
-            box.currentIndexChanged.connect(self._emit_options)
+            signal.connect(lambda: self.options_changed.emit(self.options))
 
     @property
     def options(self) -> ParallelLaneOptions:
@@ -80,9 +64,4 @@ class ParallelLaneOptionsWidget(QWidget):
     def set_distance(self, distance: float):
         """Shows the distance the pointer set, without sending it back."""
 
-        self.distance_box.blockSignals(True)
-        self.distance_box.setValue(distance)
-        self.distance_box.blockSignals(False)
-
-    def _emit_options(self):
-        self.options_changed.emit(self.options)
+        show_value(self.distance_box, distance)

@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
@@ -9,7 +11,6 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
-    QMessageBox,
     QSpinBox,
     QVBoxLayout,
 )
@@ -37,8 +38,10 @@ from autodrive_editor.editing.parking.parking_layout import (
 from autodrive_editor.file_io.savegame_sheds import IndoorArea
 from autodrive_editor.i18n import tr
 from autodrive_editor.settings.app_settings import AppSettings
+from autodrive_editor.ui.controls.inputs import choice_box, note_label, number_box, show_value
 from autodrive_editor.ui.dialogs.bay_line_preview import BayLinePreview
 from autodrive_editor.ui.dialogs.list_choice_dialog import ListChoiceDialog
+from autodrive_editor.ui.dialogs.messages import confirm
 from autodrive_editor.ui.dialogs.parking_preview import SIDE_NAMES, ParkingPreview, compass_name
 
 # Bay width the default number of bays is based on (marker G1 of the example route).
@@ -83,35 +86,39 @@ class ParkingSpotDialog(QDialog):
         self.taken_names = set(taken_names)
         self.app_settings = app_settings
 
-        self.mode_input = QComboBox(self)
-        self.mode_input.addItem(tr("Back in"), ParkingMode.BACK_IN)
-        self.mode_input.addItem(tr("Drive through"), ParkingMode.DRIVE_THROUGH)
-
-        self.side_input = QComboBox(self)
-
-        for side, name in SIDE_NAMES.items():
-            compass = compass_name(side_angle(self.area, side))
-            self.side_input.addItem(f"{name} ({compass})", side)
+        self.mode_input = choice_box(
+            (
+                (ParkingMode.BACK_IN, tr("Back in")),
+                (ParkingMode.DRIVE_THROUGH, tr("Drive through")),
+            ),
+            DEFAULTS.mode,
+        )
+        self.side_input = choice_box(
+            (
+                (side, f"{name} ({compass_name(side_angle(self.area, side))})")
+                for side, name in SIDE_NAMES.items()
+            ),
+            DEFAULTS.open_side,
+        )
 
         self.bays_input = QSpinBox(self)
         self.bays_input.setRange(1, 99)
         self.bay_width_label = QLabel(self)
 
-        self.left_input = self._length_input()
-        self.right_input = self._length_input()
-        self.back_input = self._length_input()
-        self.gap_input = self._length_input()
+        self.left_input = number_box(0.0, 0.0, 100.0, step=0.1)
+        self.right_input = number_box(0.0, 0.0, 100.0, step=0.1)
+        self.back_input = number_box(0.0, 0.0, 100.0, step=0.1)
         # Blank while the gaps differ.
-        self.gap_input.setMinimum(-0.1)
+        self.gap_input = number_box(0.0, -0.1, 100.0, step=0.1)
         self.gap_input.setSpecialValueText(" ")
 
         self.positions_input = QSpinBox(self)
         self.positions_input.setRange(1, 20)
-        self.spacing_input = self._length_input()
-        self.spacing_input.setMinimum(1.0)
+        self.spacing_input = number_box(1.0, 1.0, 100.0, step=0.1)
 
-        self.entry_direction_input = self._direction_input()
-        self.exit_direction_input = self._direction_input()
+        directions = ((True, tr("Left to right")), (False, tr("Right to left")))
+        self.entry_direction_input = choice_box(directions, True)
+        self.exit_direction_input = choice_box(directions, True)
 
         self.name_input = QLineEdit(tr("Shed"), self)
         self.start_input = QSpinBox(self)
@@ -137,23 +144,15 @@ class ParkingSpotDialog(QDialog):
         self.side_view.line_changed.connect(self._set_bay_line)
         self.side_view.length_clicked.connect(self._edit_segment)
 
-        self.hint_label = QLabel(self)
-        self.hint_label.setWordWrap(True)
+        self.hint_label = note_label("")
 
         self.buttons = QDialogButtonBox(self)
-        self.create_button = self.buttons.addButton(
-            tr("Create"), QDialogButtonBox.ButtonRole.AcceptRole
-        )
+        role = QDialogButtonBox.ButtonRole
+        self.create_button = self.buttons.addButton(tr("Create"), role.AcceptRole)
         self.buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
-        self.reset_button = self.buttons.addButton(
-            tr("Reset shed settings"), QDialogButtonBox.ButtonRole.ResetRole
-        )
-        self.load_button = self.buttons.addButton(
-            tr("Load template…"), QDialogButtonBox.ButtonRole.ActionRole
-        )
-        self.save_button = self.buttons.addButton(
-            tr("Save as template…"), QDialogButtonBox.ButtonRole.ActionRole
-        )
+        self.reset_button = self.buttons.addButton(tr("Reset shed settings"), role.ResetRole)
+        self.load_button = self.buttons.addButton(tr("Load template…"), role.ActionRole)
+        self.save_button = self.buttons.addButton(tr("Save as template…"), role.ActionRole)
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         self.reset_button.clicked.connect(self.reset_shed_settings)
@@ -205,7 +204,12 @@ class ParkingSpotDialog(QDialog):
 
         self._update_load_button()
 
-        for widget in (self.mode_input, self.side_input) + self._direction_inputs():
+        for widget in (
+            self.mode_input,
+            self.side_input,
+            self.entry_direction_input,
+            self.exit_direction_input,
+        ):
             widget.currentIndexChanged.connect(self._update)
 
         for widget in (
@@ -260,20 +264,10 @@ class ParkingSpotDialog(QDialog):
         """Mode, open side, bays and offsets as for a shed type without a template."""
 
         side = default_open_side(self.area)
-        length = ShedFrame.from_area(self.area, side).length
+        bays = max(1, int(ShedFrame.from_area(self.area, side).length // DEFAULT_BAY_WIDTH))
 
-        self.mode_input.setCurrentIndex(self.mode_input.findData(DEFAULTS.mode))
-        self.side_input.setCurrentIndex(self.side_input.findData(side))
-        self.bays_input.setValue(max(1, int(length // DEFAULT_BAY_WIDTH)))
-        self.left_input.setValue(DEFAULTS.left_offset)
-        self.right_input.setValue(DEFAULTS.right_offset)
-        self.back_input.setValue(DEFAULTS.back_offset)
-        self.positions_input.setValue(DEFAULTS.positions)
-        self.spacing_input.setValue(DEFAULTS.position_spacing)
         self.gap_input.setValue(0.0)
-        self.gaps = [0.0] * (self.bays_input.value() - 1)
-        self.bay_line = None
-        self._update()
+        self.apply_template(replace(DEFAULTS, open_side=side, bays=bays, gaps=(0.0,) * (bays - 1)))
 
     @property
     def templates(self) -> dict[str, ParkingSettings]:
@@ -372,39 +366,16 @@ class ParkingSpotDialog(QDialog):
         return name.strip() if accepted and name.strip() else None
 
     def _confirm_replace(self, name: str) -> bool:
-        answer = QMessageBox.question(
+        return confirm(
             self,
-            tr("Save as template"),
             tr("A template named “{name}” already exists. Replace it?", name=name),
+            title=tr("Save as template"),
         )
-
-        return answer == QMessageBox.StandardButton.Yes
 
     def _confirm_delete(self, name: str) -> bool:
-        answer = QMessageBox.question(
-            self, tr("Delete template"), tr("Delete the template “{name}”?", name=name)
+        return confirm(
+            self, tr("Delete the template “{name}”?", name=name), title=tr("Delete template")
         )
-
-        return answer == QMessageBox.StandardButton.Yes
-
-    def _length_input(self) -> QDoubleSpinBox:
-        spin_box = QDoubleSpinBox(self)
-        spin_box.setRange(0.0, 100.0)
-        spin_box.setDecimals(1)
-        spin_box.setSingleStep(0.1)
-        spin_box.setSuffix(" m")
-
-        return spin_box
-
-    def _direction_input(self) -> QComboBox:
-        combo_box = QComboBox(self)
-        combo_box.addItem(tr("Left to right"), True)
-        combo_box.addItem(tr("Right to left"), False)
-
-        return combo_box
-
-    def _direction_inputs(self):
-        return (self.entry_direction_input, self.exit_direction_input)
 
     def area_label(self, index: int, area: IndoorArea) -> str:
         return f"{index + 1} – {area.name}"
@@ -525,9 +496,7 @@ class ParkingSpotDialog(QDialog):
             return
 
         value = self.gaps[0] if len(set(self.gaps)) == 1 else self.gap_input.minimum()
-        self.gap_input.blockSignals(True)
-        self.gap_input.setValue(value)
-        self.gap_input.blockSignals(False)
+        show_value(self.gap_input, value)
 
     def _open_side(self, side: str):
         self.side_input.setCurrentIndex(self.side_input.findData(side))

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from autodrive_editor.i18n import tr
+from autodrive_editor.ui.controls.inputs import ok_cancel_buttons
 
 
 class MarkerDialog(QDialog):
@@ -50,11 +51,7 @@ class MarkerDialog(QDialog):
         self.hint_label = QLabel(self)
         self.hint_label.setWordWrap(True)
 
-        self.buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
-        )
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
+        self.buttons = ok_cancel_buttons(self)
 
         form = QFormLayout()
         form.addRow(tr("Name:"), self.name_input)

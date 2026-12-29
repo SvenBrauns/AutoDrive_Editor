@@ -19,7 +19,7 @@ from autodrive_editor.game.game_process import game_is_running
 from autodrive_editor.game.savegame_info import read_savegame_info
 from autodrive_editor.game.vehicle_store import store_info
 from autodrive_editor.i18n import tr
-from autodrive_editor.ui.dialogs.messages import APP_TITLE, inform
+from autodrive_editor.ui.dialogs.messages import confirm, inform
 from autodrive_editor.ui.dialogs.vehicle_parking_dialog import VehicleParkingDialog, VehicleRow
 from autodrive_editor.ui.picture_capture_controller import check_game
 
@@ -61,17 +61,17 @@ class VehicleParkingController(QObject):
             self._edit_file(source.path.parent / "vehicles.xml")
 
     def _save_first(self) -> bool:
-        answer = QMessageBox.question(
+        answer = confirm(
             self.window,
-            APP_TITLE,
             tr(
                 "Parking positions are marker numbers of the saved network. Save the network first?"
             ),
-            QMessageBox.Save | QMessageBox.Cancel,
-            QMessageBox.Save,
+            yes=QMessageBox.Save,
+            no=QMessageBox.Cancel,
+            default=QMessageBox.Save,
         )
 
-        return answer == QMessageBox.Save and self.files.save_xml()
+        return answer and self.files.save_xml()
 
     def _game_link(self, config_path: Path):
         """The exchange folder and savegame if the game runs this savegame with the mod."""

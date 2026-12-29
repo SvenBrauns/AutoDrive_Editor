@@ -336,7 +336,6 @@ TEXTS = {
     "Snap to grid on": "Einrasten am Raster an",
     "Snap off": "Einrasten aus",
     "The grid spacing could not be changed: {error}": "Rasterabstand konnte nicht geändert werden: {error}",
-    "Rotation": "Rotation",
     "Set the rotation and the rotation step": "Rotation und Rotationsraster einstellen",
     "0° means free rotation": "0° bedeutet stufenlose Rotation",
     "Angle:": "Winkel:",

@@ -6,11 +6,9 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
-    QDoubleSpinBox,
     QFormLayout,
     QGroupBox,
     QHeaderView,
-    QLabel,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -29,6 +27,7 @@ from autodrive_editor.editing.stations.station_layout import (
 from autodrive_editor.file_io.savegame_stations import StopKind
 from autodrive_editor.i18n import tr
 from autodrive_editor.settings.app_settings import AppSettings
+from autodrive_editor.ui.controls.inputs import note_label, number_box, ok_cancel_buttons
 
 KIND, PATTERN, GROUP = range(3)
 SILO_MODES = {ParkingMode.BACK_IN: tr("Back in"), ParkingMode.DRIVE_THROUGH: tr("Drive through")}
@@ -45,125 +44,104 @@ class GeneratorSettingsWidget(QWidget):
         vehicle = settings.vehicle
         stations = settings.station_settings
 
-        self.curve_radius_input = self._metres_input(settings.curve_radius, 4.0, 50.0)
-        self.spacing_input = self._metres_input(settings.generator_spacing, 1.0, 50.0)
-        self.vehicle_width_input = self._metres_input(vehicle.width, 1.0, 10.0)
-        self.safety_margin_input = self._metres_input(vehicle.margin, 0.1, 5.0)
-        self.before_input = self._metres_input(stations.before, 0.0, 100.0)
-        self.marker_input = self._metres_input(stations.marker, 0.0, 100.0)
-        self.after_input = self._metres_input(stations.after, 0.0, 100.0)
-
-        roads = QGroupBox(tr("Roads"), self)
-        roads_note = QLabel(
-            tr(
-                "Find route, Junction and the generators build curves as arcs of the curve "
-                "radius. Nodes lie at most the spacing apart on straights and closer in curves, "
-                "as AutoDrive records them."
-            ),
-            roads,
-        )
-        roads_note.setWordWrap(True)
-        roads_form = QFormLayout(roads)
-        roads_form.addRow(roads_note)
-        roads_form.addRow(tr("Curve radius:"), self.curve_radius_input)
-        roads_form.addRow(tr("Spacing on straights:"), self.spacing_input)
-
-        vehicle_box = QGroupBox(tr("Vehicle"), self)
-        vehicle_note = QLabel(
-            tr(
-                "Routes keep half the vehicle width plus the safety margin away from buildings, "
-                "fences and trees."
-            ),
-            vehicle_box,
-        )
-        vehicle_note.setWordWrap(True)
-        vehicle_form = QFormLayout(vehicle_box)
-        vehicle_form.addRow(vehicle_note)
-        vehicle_form.addRow(tr("Vehicle width:"), self.vehicle_width_input)
-        vehicle_form.addRow(tr("Safety margin:"), self.safety_margin_input)
-
-        stations_box = QGroupBox(tr("Stations"), self)
-        stations_form = QFormLayout(stations_box)
-        stations_form.addRow(tr("Lane before the stop:"), self.before_input)
-        stations_form.addRow(tr("Marker past the stop:"), self.marker_input)
-        stations_form.addRow(tr("Lane after the marker:"), self.after_input)
-
-        markers = QGroupBox(tr("Markers"), self)
-        markers_note = QLabel(
-            tr(
-                "Placeholders: {building} the building's name, {type} the stop type, {fill} its "
-                "first fill type, {action} unload or load, {n} a number counted per group "
-                "({n:03} with three digits). Groups may use them too, except {n}."
-            ),
-            markers,
-        )
-        markers_note.setWordWrap(True)
+        self.curve_radius_input = number_box(settings.curve_radius, 4.0, 50.0)
+        self.spacing_input = number_box(settings.generator_spacing, 1.0, 50.0)
+        self.vehicle_width_input = number_box(vehicle.width, 1.0, 10.0)
+        self.safety_margin_input = number_box(vehicle.margin, 0.1, 5.0)
+        self.before_input = number_box(stations.before, 0.0, 100.0)
+        self.marker_input = number_box(stations.marker, 0.0, 100.0)
+        self.after_input = number_box(stations.after, 0.0, 100.0)
 
         rules = settings.marker_rules
-        self.rules_table = QTableWidget(len(StopKind), 3, markers)
-        self.rules_table.setHorizontalHeaderLabels([tr("Stop type"), tr("Name"), tr("Group")])
-        self.rules_table.verticalHeader().hide()
-        self.rules_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-
-        for row, kind in enumerate(StopKind):
-            self._set_item(row, KIND, kind.label, editable=False)
-            self._set_item(row, PATTERN, rules[kind].pattern)
-            self._set_item(row, GROUP, rules[kind].group)
-
-        self.rules_table.resizeRowsToContents()
-        height = self.rules_table.horizontalHeader().height() + 2 * self.rules_table.frameWidth()
-        height += sum(self.rules_table.rowHeight(row) for row in range(len(StopKind)))
-        self.rules_table.setFixedHeight(height)
-
-        silos = QGroupBox(tr("Bunker silos"), self)
-        silos_note = QLabel(
-            tr(
-                "Placeholders: {building} the building's name, {letter} the silo's letter when "
-                "several are picked (A, B, …), {n} the lane's number."
-            ),
-            silos,
+        self.rules_table = self._pattern_table(
+            tr("Stop type"),
+            [(kind.label, rules[kind].pattern, rules[kind].group) for kind in StopKind],
         )
-        silos_note.setWordWrap(True)
-
         patterns = settings.silo_patterns
-        self.silo_table = QTableWidget(len(SILO_MODES), 3, silos)
-        self.silo_table.setHorizontalHeaderLabels([tr("Mode"), tr("Name"), tr("Group")])
-        self.silo_table.verticalHeader().hide()
-        self.silo_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.silo_table = self._pattern_table(
+            tr("Mode"), [(label, *patterns[mode]) for mode, label in SILO_MODES.items()]
+        )
 
-        for row, (mode, label) in enumerate(SILO_MODES.items()):
-            self._set_item(row, KIND, label, editable=False, table=self.silo_table)
-            self._set_item(row, PATTERN, patterns[mode][0], table=self.silo_table)
-            self._set_item(row, GROUP, patterns[mode][1], table=self.silo_table)
-
-        self.silo_table.resizeRowsToContents()
-        height = self.silo_table.horizontalHeader().height() + 2 * self.silo_table.frameWidth()
-        height += sum(self.silo_table.rowHeight(row) for row in range(len(SILO_MODES)))
-        self.silo_table.setFixedHeight(height)
-
-        silos_form = QFormLayout(silos)
-        silos_form.addRow(silos_note)
-        silos_form.addRow(self.silo_table)
-
-        self.start_input = QSpinBox(markers)
+        self.start_input = QSpinBox()
         self.start_input.setRange(0, 9999)
         self.start_input.setValue(settings.marker_start)
-
-        self.problem_label = QLabel(markers)
-        self.problem_label.setWordWrap(True)
-
-        markers_form = QFormLayout(markers)
-        markers_form.addRow(markers_note)
-        markers_form.addRow(self.rules_table)
-        markers_form.addRow(tr("Numbers start at:"), self.start_input)
-        markers_form.addRow(self.problem_label)
+        self.problem_label = note_label("")
 
         layout = QVBoxLayout(self)
-        layout.addWidget(roads)
-        layout.addWidget(vehicle_box)
-        layout.addWidget(stations_box)
-        layout.addWidget(markers)
-        layout.addWidget(silos)
+
+        for title, rows in (
+            (
+                tr("Roads"),
+                (
+                    note_label(
+                        tr(
+                            "Find route, Junction and the generators build curves as arcs of the "
+                            "curve radius. Nodes lie at most the spacing apart on straights and "
+                            "closer in curves, as AutoDrive records them."
+                        )
+                    ),
+                    (tr("Curve radius:"), self.curve_radius_input),
+                    (tr("Spacing on straights:"), self.spacing_input),
+                ),
+            ),
+            (
+                tr("Vehicle"),
+                (
+                    note_label(
+                        tr(
+                            "Routes keep half the vehicle width plus the safety margin away from "
+                            "buildings, fences and trees."
+                        )
+                    ),
+                    (tr("Vehicle width:"), self.vehicle_width_input),
+                    (tr("Safety margin:"), self.safety_margin_input),
+                ),
+            ),
+            (
+                tr("Stations"),
+                (
+                    (tr("Lane before the stop:"), self.before_input),
+                    (tr("Marker past the stop:"), self.marker_input),
+                    (tr("Lane after the marker:"), self.after_input),
+                ),
+            ),
+            (
+                tr("Markers"),
+                (
+                    note_label(
+                        tr(
+                            "Placeholders: {building} the building's name, {type} the stop type, "
+                            "{fill} its first fill type, {action} unload or load, {n} a number "
+                            "counted per group ({n:03} with three digits). Groups may use them "
+                            "too, except {n}."
+                        )
+                    ),
+                    self.rules_table,
+                    (tr("Numbers start at:"), self.start_input),
+                    self.problem_label,
+                ),
+            ),
+            (
+                tr("Bunker silos"),
+                (
+                    note_label(
+                        tr(
+                            "Placeholders: {building} the building's name, {letter} the silo's "
+                            "letter when several are picked (A, B, …), {n} the lane's number."
+                        )
+                    ),
+                    self.silo_table,
+                ),
+            ),
+        ):
+            group = QGroupBox(title)
+            form = QFormLayout(group)
+
+            for row in rows:
+                form.addRow(*row) if isinstance(row, tuple) else form.addRow(row)
+
+            layout.addWidget(group)
+
         layout.addStretch(1)
 
         self.rules_table.itemChanged.connect(self._update)
@@ -229,25 +207,27 @@ class GeneratorSettingsWidget(QWidget):
         self.problem_label.setText(self.problem() or "")
         self.changed.emit()
 
-    def _set_item(self, row: int, column: int, text: str, editable=True, table=None):
-        item = QTableWidgetItem(text)
-        flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+    @staticmethod
+    def _pattern_table(first_title: str, rows: list[tuple[str, str, str]]) -> QTableWidget:
+        """A table of (kind, name, group) rows, as high as its rows; the kind is fixed."""
 
-        if editable:
-            flags |= Qt.ItemIsEditable
+        table = QTableWidget(len(rows), 3)
+        table.setHorizontalHeaderLabels([first_title, tr("Name"), tr("Group")])
+        table.verticalHeader().hide()
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
 
-        item.setFlags(flags)
-        (table or self.rules_table).setItem(row, column, item)
+        for row, texts in enumerate(rows):
+            for column, text in enumerate(texts):
+                item = QTableWidgetItem(text)
 
-    def _metres_input(self, value: float, minimum: float, maximum: float) -> QDoubleSpinBox:
-        spin_box = QDoubleSpinBox(self)
-        spin_box.setRange(minimum, maximum)
-        spin_box.setDecimals(1)
-        spin_box.setSingleStep(0.5)
-        spin_box.setSuffix(" m")
-        spin_box.setValue(value)
+                if column == KIND:
+                    item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
 
-        return spin_box
+                table.setItem(row, column, item)
+
+        height = table.horizontalHeader().height() + 2 * table.frameWidth()
+        table.setFixedHeight(height + sum(table.rowHeight(row) for row in range(len(rows))))
+        return table
 
 
 class GeneratorSettingsDialog(QDialog):
@@ -259,11 +239,7 @@ class GeneratorSettingsDialog(QDialog):
         self.setWindowTitle(tr("Generator settings"))
         self.page = GeneratorSettingsWidget(settings, self)
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
-        )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        buttons = ok_cancel_buttons(self)
         self.ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.page.changed.connect(lambda: self.ok_button.setEnabled(self.page.problem() is None))
 

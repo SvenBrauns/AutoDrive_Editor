@@ -4,7 +4,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
-    QDialogButtonBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -15,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from autodrive_editor.file_io.savegame_buildings import BuildingGroup, BuildingType
 from autodrive_editor.i18n import tr
+from autodrive_editor.ui.controls.inputs import ok_cancel_buttons
 
 BUILDING, CATEGORY, FILE, COUNT, GROUP = range(5)
 
@@ -99,11 +99,7 @@ class BuildingTypesDialog(QDialog):
         reset_button.setToolTip(tr("Put every listed type back in its own group and show it"))
         reset_button.clicked.connect(self.reset)
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
-        )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        buttons = ok_cancel_buttons(self)
 
         all_buttons = QHBoxLayout()
         all_buttons.addWidget(show_all_button)
