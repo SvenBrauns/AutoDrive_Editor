@@ -1,6 +1,6 @@
 # Version history
 
-## Unreleased
+## 2.2.0
 
 - `Generate → Field ring`: click a field to create a one-way ring along its edge, with an offset into the field or outside it, direction, node spacing and node type. The fields come from the savegame, so changes made in the game count; without one, from the imported map
 - Autosave works for a savegame without AutoDrive data before its first save, and a failed autosave keeps the previous one
