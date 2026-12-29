@@ -4,9 +4,11 @@ import pytest
 from game_folder_helpers import add_routes, add_savegame, make_game_folder
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFileDialog
 
-from autodrive_editor.file_io.autodrive_xml import ConfigFormat
+from autodrive_editor.editing.commands.add_route import AddRouteCommand
+from autodrive_editor.file_io.autodrive_xml import AutoDriveXmlReader, ConfigFormat
 from autodrive_editor.game.game_folder import GameFolder
 from autodrive_editor.game.savegame_info import savegames
+from autodrive_editor.model.autodrive_data import NodeData
 from autodrive_editor.ui.dialogs.list_choice_dialog import ListChoiceDialog
 from autodrive_editor.ui.dialogs.open_dialog import OpenDialog
 from autodrive_editor.ui.panels.open_screen import OpenLists
@@ -109,6 +111,23 @@ def test_savegame_without_autodrive_opens_empty_and_save_creates_the_config(game
     game_window.files.save_xml()
 
     assert (directory / "AutoDrive_config.xml").is_file()
+
+
+def test_autosave_of_a_savegame_without_autodrive_is_restored(game_window):
+    directory = add_savegame(game_window.folder, 4, "Neu", "LS25 X", "", False)
+    game_window.choose("Neu")
+    game_window.files.open()
+    data = game_window.project_coordinator.autodrive_data
+    game_window.edit_history.push(AddRouteCommand("Create", data, [NodeData(1, 5, 0, 5)], []))
+    game_window.files.autosave()
+
+    game_window.files._ask_restore_autosave = lambda info: True
+    game_window.files.offer_autosave_restore()
+
+    assert game_window.project_coordinator.autodrive_data is not data
+    assert len(game_window.project_coordinator.autodrive_data) == 1
+    assert game_window.files.save_xml()
+    assert len(AutoDriveXmlReader.load(directory / "AutoDrive_config.xml")) == 1
 
 
 def test_without_savegames_the_list_explains_it(game_window):

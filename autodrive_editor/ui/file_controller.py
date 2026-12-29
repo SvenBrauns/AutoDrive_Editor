@@ -609,7 +609,7 @@ class FileController(QObject):
         if info is None:
             return
 
-        if not Path(info.source_path).is_file():
+        if not info.can_be_restored:
             self._inform(
                 tr(
                     "There is an autosave of “{name}”, but the original file is missing:\n"

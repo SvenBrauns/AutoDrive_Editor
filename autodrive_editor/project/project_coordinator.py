@@ -173,9 +173,11 @@ class ProjectCoordinator(QObject):
 
         if original_path is None:
             self._disk_state = DiskState(stamp, network_fingerprint(loaded.data, source.format))
-        else:
+        elif xml_path.is_file():
             # A restored autosave: the original file counts as it is now.
             self._disk_state = self._state_on_disk()
+        else:
+            self._remember_disk_state()
 
     def reload_file(self):
         """Loads the open file again from disk. The view keeps its position and zoom."""
