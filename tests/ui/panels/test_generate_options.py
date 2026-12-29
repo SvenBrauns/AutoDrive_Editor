@@ -1,8 +1,10 @@
 from PySide6.QtGui import QAction
 
 from autodrive_editor.editing.fields.field_ring import FieldRingOptions
-from autodrive_editor.editing.junctions.junction import Stem
 from autodrive_editor.editing.junctions.junction_box import Style
+from autodrive_editor.editing.junctions.road_lanes import (
+    Stem,
+)
 from autodrive_editor.editing.operations.road_network import RoadMode, RoadSettings
 from autodrive_editor.ui.panels.generate_options import GenerateOptionsWidget
 from autodrive_editor.ui.tools.generate_tool import GenerateTask

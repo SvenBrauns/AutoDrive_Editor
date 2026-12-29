@@ -3,7 +3,9 @@ from collections.abc import Callable
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor, QMouseEvent, QPen
 
-from autodrive_editor.editing.junctions.junction import lane_poses
+from autodrive_editor.editing.junctions.junction_curves import (
+    lane_poses,
+)
 from autodrive_editor.editing.operations.junction import JunctionOperation
 from autodrive_editor.i18n import tr
 from autodrive_editor.rendering.connections.connection_data import ConnectionData

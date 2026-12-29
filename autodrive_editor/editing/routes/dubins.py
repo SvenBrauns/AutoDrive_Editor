@@ -11,6 +11,9 @@ from dataclasses import dataclass
 
 Pose = tuple[float, float, float]
 
+# A gentle path turns at most this much more than the angle between its ends.
+EXTRA_TURN = math.radians(30)
+
 # Curvature sign per part letter.
 TURNS = {"L": 1, "S": 0, "R": -1}
 
@@ -146,3 +149,19 @@ def shortest_path(start: Pose, goal: Pose, radius: float) -> DubinsPath | None:
             best = DubinsPath(start, radius, word, lengths)
 
     return best
+
+
+def gentle_path(start: Pose, goal: Pose, radius: float) -> DubinsPath | None:
+    """The shortest path if it turns at most EXTRA_TURN more than needed (no loop)."""
+
+    path = shortest_path(start, goal, radius)
+
+    if path is None:
+        return None
+
+    needed = abs(math.remainder(goal[2] - start[2], math.tau))
+    turned = sum(
+        length for letter, length in zip(path.word, path.lengths, strict=True) if letter != "S"
+    )
+
+    return path if turned / radius <= needed + EXTRA_TURN else None

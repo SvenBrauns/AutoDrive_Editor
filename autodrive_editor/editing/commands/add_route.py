@@ -1,12 +1,40 @@
+from collections.abc import Callable
+
 from autodrive_editor.editing.commands.edit_command import DataChange, EditCommand
 from autodrive_editor.editing.commands.markers import GroupCreation
-from autodrive_editor.model.autodrive_data import AutoDriveData, MarkerData, NodeData
+from autodrive_editor.editing.geometry import Point
+from autodrive_editor.model.autodrive_data import REGULAR_FLAG, AutoDriveData, MarkerData, NodeData
 from autodrive_editor.model.connections import (
     NO_CONNECTION,
     ConnectionState,
     read_connection_state,
     write_connection_state,
 )
+
+
+class NewNodes:
+    """Collects the new nodes of an edit, with the next free IDs."""
+
+    def __init__(
+        self,
+        autodrive_data: AutoDriveData,
+        height_for_new_node: Callable[[AutoDriveData, float, float], float] | None = None,
+    ):
+        self.nodes: list[NodeData] = []
+        self.autodrive_data = autodrive_data
+        self.height_for_new_node = height_for_new_node
+        self._first_id = autodrive_data.next_node_id
+
+    def add(self, point: Point, y: float | None = None, flag: int = REGULAR_FLAG) -> int:
+        """Adds a node at the map position and returns its ID."""
+
+        if y is None:
+            y = self.height_for_new_node(self.autodrive_data, *point)
+
+        node_id = self._first_id + len(self.nodes)
+        self.nodes.append(NodeData(node_id, point[0], y, point[1], flag))
+
+        return node_id
 
 
 class AddRouteCommand(EditCommand):

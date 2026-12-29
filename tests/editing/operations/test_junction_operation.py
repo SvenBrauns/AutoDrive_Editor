@@ -7,8 +7,17 @@ from costmap_helpers import make_costmap
 
 from autodrive_editor.editing.edit_context import EditContext
 from autodrive_editor.editing.edit_history import EditHistory
-from autodrive_editor.editing.junctions.junction import CurveKind, JunctionPlan, Stem, lane_poses
+from autodrive_editor.editing.junctions.junction import (
+    JunctionPlan,
+)
 from autodrive_editor.editing.junctions.junction_box import BoxPlan, Style
+from autodrive_editor.editing.junctions.junction_curves import (
+    lane_poses,
+)
+from autodrive_editor.editing.junctions.road_lanes import (
+    CurveKind,
+    Stem,
+)
 from autodrive_editor.editing.operations.junction import JunctionOperation
 from autodrive_editor.editing.routes.route_finder import Vehicle
 from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData

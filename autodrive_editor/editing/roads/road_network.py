@@ -22,12 +22,9 @@ from itertools import combinations, pairwise
 
 from autodrive_editor.editing.junctions.junction import (
     LANE_GAP,
-    MIN_RADIUS,
-    RADIUS_STEP,
-    SAMPLE,
-    _turns_little,
 )
 from autodrive_editor.editing.junctions.junction_box import BOX_MARGIN
+from autodrive_editor.editing.junctions.junction_curves import SAMPLE, tighter_radii
 from autodrive_editor.editing.parallel_lane import ParallelLaneError, offset_polyline
 from autodrive_editor.editing.planned_piece import PlannedPiece
 from autodrive_editor.editing.roads.road_centre import RoadPiece, road_pieces
@@ -49,7 +46,7 @@ from autodrive_editor.editing.roads.road_graph import (
     point_at,
     share_along,
 )
-from autodrive_editor.editing.routes.dubins import shortest_path
+from autodrive_editor.editing.routes.dubins import gentle_path
 from autodrive_editor.editing.stations.yard_road import road_points
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.connections import ConnectionType
@@ -490,12 +487,11 @@ def _box_lanes(box: _Box, ends: list[tuple[Point3, Point3]]) -> list[_Lane]:
 def _corner(start: Point3, start_heading: float, goal: Point3, goal_heading: float):
     """An arc from the lane end into the box to the lane start out of it, at BOX_MARGIN or
     tighter down to MIN_RADIUS; None if none fits."""
-    radius = BOX_MARGIN
-    while radius >= MIN_RADIUS - 1e-9:
-        path = shortest_path(
+    for radius in tighter_radii(BOX_MARGIN):
+        path = gentle_path(
             (start[0], start[2], start_heading), (goal[0], goal[2], goal_heading), radius
         )
-        if path is not None and _turns_little(path, start_heading, goal_heading, radius):
+        if path is not None:
             poses = path.sample(SAMPLE)
             count = len(poses) - 1
             points = [
@@ -504,7 +500,6 @@ def _corner(start: Point3, start_heading: float, goal: Point3, goal_heading: flo
             ]
             points[0], points[-1] = start, goal
             return points
-        radius -= RADIUS_STEP
     return None
 
 

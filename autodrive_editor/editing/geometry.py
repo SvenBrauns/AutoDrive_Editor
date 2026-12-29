@@ -66,3 +66,26 @@ def walked_lengths(line) -> list[float]:
         walked.append(walked[-1] + math.dist(a, b))
 
     return walked
+
+
+def crossings(origin: Point, heading: float, line) -> list[tuple[float, int, float]]:
+    """Where the straight line through the origin crosses the line: the distance along the
+    heading, the index of the segment crossed and the share along it."""
+
+    dx, dz = math.cos(heading), math.sin(heading)
+    found = []
+
+    for index, ((ax, az), (bx, bz)) in enumerate(pairwise(line)):
+        ex, ez = bx - ax, bz - az
+        denominator = dx * ez - dz * ex
+
+        if abs(denominator) < 1e-9:
+            continue
+
+        x, z = ax - origin[0], az - origin[1]
+        share = (x * dz - z * dx) / denominator
+
+        if 0 <= share <= 1:
+            found.append(((x * ez - z * ex) / denominator, index, share))
+
+    return found

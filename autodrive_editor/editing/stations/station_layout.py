@@ -17,7 +17,9 @@ from itertools import pairwise
 from autodrive_editor.editing import marker_pattern
 from autodrive_editor.editing.commands.add_route import AddRouteCommand
 from autodrive_editor.editing.geometry import line_length
-from autodrive_editor.editing.junctions.junction import stem_poses
+from autodrive_editor.editing.junctions.junction import (
+    stem_poses,
+)
 from autodrive_editor.editing.path_shapes import spaced_points
 from autodrive_editor.editing.planned_piece import PlannedPiece
 from autodrive_editor.editing.routes.route_nodes import recorded_points

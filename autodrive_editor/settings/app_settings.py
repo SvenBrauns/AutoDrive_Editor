@@ -7,8 +7,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSettings
 
-from autodrive_editor.editing.junctions.junction import LANE_GAP, Stem
+from autodrive_editor.editing.junctions.junction import (
+    LANE_GAP,
+)
 from autodrive_editor.editing.junctions.junction_box import Style
+from autodrive_editor.editing.junctions.road_lanes import (
+    Stem,
+)
 from autodrive_editor.editing.parking.bunker_silo import DEFAULT_PATTERNS
 from autodrive_editor.editing.parking.bunker_silo import pattern_problem as silo_pattern_problem
 from autodrive_editor.editing.parking.parking_layout import ParkingMode
