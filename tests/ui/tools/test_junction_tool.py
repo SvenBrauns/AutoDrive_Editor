@@ -45,21 +45,21 @@ def test_release_shows_the_tip_handle_and_enter_adds_the_junction(window):
     drag(window, start, end, release=False)
 
     tool = window.generators.tool.current
-    assert tool._item.isVisible() and not tool._item.path().isEmpty()
-    assert not tool._handle.isVisible() and not tool._gap_item.isVisible()
+    assert not tool.preview.path.isEmpty()
+    assert not tool.tip.items and tool.gaps.path is None
 
     drag(window, end, end)
 
     assert len(data.nodes) == 13
-    assert tool._handle.isVisible()
-    handle = tool._handle.pos()
+    (tip,) = tool.tip.items
+    handle = tip.pos()
     assert (handle.x(), handle.y()) == pytest.approx((5, 15), abs=0.5)
 
     press_enter(window)
 
     assert len(data.nodes) > 13
     assert window.edit_history.is_planning and window.edit_history.has_plan_edits
-    assert not tool._item.isVisible() and not tool._handle.isVisible()
+    assert tool.preview.path is None and not tip.isVisible()
 
 
 def test_dragging_the_tip_bends_the_stem_and_a_click_away_adds_it(window):
@@ -120,7 +120,7 @@ def test_the_preview_shows_both_lanes_of_a_two_lane_stem(window):
 
     drag(window, view_pos(window, 5, 0), view_pos(window, 5, 25), release=False)
 
-    path = window.generators.tool.current._item.path()
+    path = window.generators.tool.current.preview.path
     elements = [path.elementAt(i) for i in range(path.elementCount())]
     # A stem line from 3 m to each side of the stem's centre line towards the drag end, drawn
     # after the curves.

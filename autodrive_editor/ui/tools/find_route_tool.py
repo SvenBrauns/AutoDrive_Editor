@@ -1,20 +1,25 @@
 from collections.abc import Callable
 from itertools import pairwise
 
-from PySide6.QtCore import QLineF, QPoint, QPointF, Qt
-from PySide6.QtGui import QBrush, QColor, QMouseEvent, QPainterPath, QPen
-from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor, QMouseEvent, QPen
 
 from autodrive_editor.editing.operations.find_route import FindRouteOperation
 from autodrive_editor.editing.operations.move_nodes import MoveNodesOperation
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import NodeData
 from autodrive_editor.rendering.connections.connection_data import ConnectionData
-from autodrive_editor.ui.tools.map_tool import DragGesture, MapTool, is_alive_in_scene
+from autodrive_editor.ui.tools.map_tool import DragGesture, MapTool
+from autodrive_editor.ui.tools.preview_items import (
+    BLOCKED_COLOR,
+    GUIDE_COLOR,
+    HANDLE_COLOR,
+    HANDLE_GRAB_DISTANCE,
+    PreviewHandles,
+    PreviewLine,
+    path_through,
+)
 
-BLOCKED_COLOR = QColor(230, 30, 30)
-GUIDE_COLOR = QColor(90, 90, 90)
-HANDLE_COLOR = QColor(30, 30, 30)
 # The waypoint under the pointer, which Delete removes.
 HOVER_COLOR = QColor(230, 30, 30)
 # The route is drawn faded while a newer one is searched.
@@ -31,9 +36,6 @@ class FindRouteTool(MapTool):
     waypoint change, Enter adds the routes to the plan and starts empty."""
 
     RIGHT_CLICK_CANCELS = False
-
-    HANDLE_RADIUS = 6.0
-    HANDLE_GRAB_DISTANCE = 9.0
 
     def __init__(
         self,
@@ -52,7 +54,6 @@ class FindRouteTool(MapTool):
         self._node_at = node_at
         self._connection_at = connection_at
         self._color_provider = color_provider
-        self._z_value = z_value
 
         self._active = False
         # Keys of the dragged waypoint and of the one under the pointer, drawn highlighted;
@@ -64,12 +65,12 @@ class FindRouteTool(MapTool):
         # Shift or Ctrl held when the node was pressed: a click adds a start or an end.
         self._pressed_modifiers = Qt.NoModifier
 
-        self._route_item: QGraphicsPathItem | None = None
-        self._blocked_item: QGraphicsPathItem | None = None
+        self.route_line = PreviewLine(view, z_value)
+        self.blocked_line = PreviewLine(view, z_value)
         # Where no drivable connection was found, dashed.
-        self._gap_item: QGraphicsPathItem | None = None
-        self._guide_item: QGraphicsPathItem | None = None
-        self._handle_items: list[QGraphicsEllipseItem] = []
+        self.gap_line = PreviewLine(view, z_value)
+        self._guide = PreviewLine(view, z_value)
+        self.handles = PreviewHandles(view, z_value + 1)
 
         operation.preview_changed.connect(self._update_preview)
 
@@ -173,25 +174,21 @@ class FindRouteTool(MapTool):
             self._pressed_node_id = None
             return True
 
-        # Only a click adds a waypoint. Releasing after a pan does nothing.
-        if not self._end_pan():
-            position = event.position().toPoint()
-            scene_position = self.view.mapToScene(position)
-            connection = self._connection_at(position)
+        return super().mouse_release(event)
 
-            if event.modifiers() & (Qt.ShiftModifier | Qt.ControlModifier):
-                self._add_waypoint(modifiers=event.modifiers())
-            elif connection is not None and self.operation.missing_costmap_message() is None:
-                self.operation.add_waypoint_on_connection(
-                    connection.source_id,
-                    connection.target_id,
-                    scene_position.x(),
-                    scene_position.y(),
-                )
-            else:
-                self._add_waypoint(scene_position.x(), scene_position.y())
+    def click(self, event: QMouseEvent):
+        position = event.position().toPoint()
+        x, z = self.view.mapToScene(position).toTuple()
+        connection = self._connection_at(position)
 
-        return True
+        if event.modifiers() & (Qt.ShiftModifier | Qt.ControlModifier):
+            self._add_waypoint(modifiers=event.modifiers())
+        elif connection is not None and self.operation.missing_costmap_message() is None:
+            self.operation.add_waypoint_on_connection(
+                connection.source_id, connection.target_id, x, z
+            )
+        else:
+            self._add_waypoint(x, z)
 
     def cancel(self) -> bool:
         if self._node_drag.is_pressed:
@@ -232,23 +229,22 @@ class FindRouteTool(MapTool):
             "Ctrl+Z undoes a waypoint change, Enter adds the routes"
         )
 
-    def cursor_at(self, view_position: QPoint) -> Qt.CursorShape:
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
-
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
         if self._node_drag.is_dragging or self._dragged_waypoint is not None:
             return Qt.SizeAllCursor
 
         if self._waypoint_at(view_position, free_only=True) is not None:
             return Qt.SizeAllCursor
 
-        if not self.view.has_node_at(view_position) and self._legs_at(view_position):
-            return Qt.SizeAllCursor
-
-        if self.view.has_node_at(view_position) or self._connection_at(view_position) is not None:
+        if self.view.has_node_at(view_position):
             return Qt.PointingHandCursor
 
-        return Qt.CrossCursor
+        if self._legs_at(view_position):
+            return Qt.SizeAllCursor
+
+        over_connection = self._connection_at(view_position) is not None
+
+        return Qt.PointingHandCursor if over_connection else Qt.CrossCursor
 
     def _add_waypoint(
         self, x: float = 0.0, z: float = 0.0, node_id: int | None = None, modifiers=Qt.NoModifier
@@ -273,7 +269,7 @@ class FindRouteTool(MapTool):
 
     def _legs_at(self, view_position: QPoint) -> dict[int, int]:
         scene_position = self.view.mapToScene(view_position)
-        tolerance = self.HANDLE_GRAB_DISTANCE / max(self.view.zoom_level, 1e-6)
+        tolerance = HANDLE_GRAB_DISTANCE / max(self.view.zoom_level, 1e-6)
 
         return self.operation.legs_at(scene_position.x(), scene_position.y(), tolerance)
 
@@ -282,117 +278,56 @@ class FindRouteTool(MapTool):
             if free_only and not waypoint.is_free:
                 continue
 
-            handle_position = self.view.mapFromScene(QPointF(waypoint.x, waypoint.z))
-
-            if QLineF(handle_position, view_position).length() <= self.HANDLE_GRAB_DISTANCE:
+            if self.handles.is_at((waypoint.x, waypoint.z), view_position):
                 return key
 
         return None
 
     def _update_preview(self):
         if not self._active:
-            self._hide_preview()
+            for shown in (
+                self.route_line,
+                self.blocked_line,
+                self.gap_line,
+                self._guide,
+                self.handles,
+            ):
+                shown.hide()
+
             return
 
         operation = self.operation
-        clear_path, blocked_path, gap_path = QPainterPath(), QPainterPath(), QPainterPath()
+        clear, blocked, gaps = [], [], []
 
-        for route in operation.shown_routes:
-            if route is None:
-                continue
-
-            for (a, b), blocked in zip(
-                pairwise(route.points), pairwise(route.blocked), strict=False
-            ):
-                path = blocked_path if any(blocked) else clear_path
-                path.moveTo(*a)
-                path.lineTo(*b)
+        for route in filter(None, operation.shown_routes):
+            for leg, flags in zip(pairwise(route.points), pairwise(route.blocked), strict=False):
+                (blocked if any(flags) else clear).append(leg)
 
             if route.gap:
-                gap_path.moveTo(*route.gap[0])
-
-                for point in route.gap[1:]:
-                    gap_path.lineTo(*point)
+                gaps.append(route.gap)
 
         current = operation.current_routes
         opacity = 1.0 if current and None not in current else OUTDATED_OPACITY
-        self._route_item = self._show(
-            self._route_item, clear_path, QPen(QColor(*self._color_provider()), 2.5), opacity
+        self.route_line.show(
+            path_through(clear), self._color_provider(), 2.5, Qt.SolidLine, opacity
         )
-        self._blocked_item = self._show(
-            self._blocked_item, blocked_path, QPen(BLOCKED_COLOR, 4.0), opacity
-        )
-        self._gap_item = self._show(
-            self._gap_item, gap_path, QPen(BLOCKED_COLOR, 2.5, Qt.DashLine), opacity
-        )
+        self.blocked_line.show(path_through(blocked), BLOCKED_COLOR, 4.0, Qt.SolidLine, opacity)
+        self.gap_line.show(path_through(gaps), BLOCKED_COLOR, 2.5, opacity=opacity)
 
-        guide = QPainterPath()
-
-        for keys in operation.routes:
-            guide.moveTo(operation.points[keys[0]].x, operation.points[keys[0]].z)
-
-            for key in keys[1:]:
-                guide.lineTo(operation.points[key].x, operation.points[key].z)
-
-        self._guide_item = self._show(self._guide_item, guide, QPen(GUIDE_COLOR, 1.0, Qt.DotLine))
+        points = {key: (point.x, point.z) for key, point in operation.points.items()}
+        guides = [[points[key] for key in keys] for keys in operation.routes]
+        self._guide.show(path_through(guides), GUIDE_COLOR, 1.0, Qt.DotLine)
         self._update_handles()
 
     def _update_handles(self):
         keys = list(self.operation.points)
-        self._handle_items = [item for item in self._handle_items if self._valid(item)]
+        waypoints = list(self.operation.points.values())
 
-        while len(self._handle_items) < len(keys):
-            self._handle_items.append(self._new_handle_item())
+        def look(index: int) -> tuple[QPen, bool]:
+            hovered = keys[index] == self._hovered
+            pen = QPen(HOVER_COLOR if hovered else HANDLE_COLOR, 3.0 if hovered else 1.5)
 
-        for index, item in enumerate(self._handle_items):
-            item.setVisible(index < len(keys))
+            # Free waypoints are filled white, waypoints on nodes or connections only ringed.
+            return pen, waypoints[index].is_free
 
-            if index < len(keys):
-                waypoint = self.operation.points[keys[index]]
-                item.setPos(waypoint.x, waypoint.z)
-                # Free waypoints are filled white, waypoints on nodes or connections only ringed.
-                filled = waypoint.is_free
-                item.setBrush(QBrush(QColor(255, 255, 255)) if filled else QBrush(Qt.NoBrush))
-                hovered = keys[index] == self._hovered
-                item.setPen(QPen(HOVER_COLOR if hovered else HANDLE_COLOR, 3.0 if hovered else 1.5))
-
-    def _new_handle_item(self) -> QGraphicsEllipseItem:
-        radius = self.HANDLE_RADIUS
-        item = QGraphicsEllipseItem(-radius, -radius, 2 * radius, 2 * radius)
-
-        # Same size on screen at every zoom level.
-        item.setFlag(QGraphicsItem.ItemIgnoresTransformations)
-        item.setZValue(self._z_value + 1)
-        item.setAcceptedMouseButtons(Qt.NoButton)
-        self.view.scene().addItem(item)
-
-        return item
-
-    def _show(self, item, path: QPainterPath, pen: QPen, opacity: float = 1.0):
-        """Shows the path in the overlay item, created again if loading data deleted it."""
-
-        item = self._valid(item)
-
-        if item is None:
-            item = QGraphicsPathItem()
-            item.setZValue(self._z_value)
-            item.setAcceptedMouseButtons(Qt.NoButton)
-            self.view.scene().addItem(item)
-
-        pen.setCosmetic(True)
-        item.setPen(pen)
-        item.setPath(path)
-        item.setOpacity(opacity)
-        item.setVisible(True)
-
-        return item
-
-    def _hide_preview(self):
-        items = (self._route_item, self._blocked_item, self._gap_item, self._guide_item)
-
-        for item in (*items, *self._handle_items):
-            if self._valid(item) is not None:
-                item.setVisible(False)
-
-    def _valid(self, item):
-        return item if is_alive_in_scene(item, self.view.scene()) else None
+        self.handles.show([(waypoint.x, waypoint.z) for waypoint in waypoints], look)

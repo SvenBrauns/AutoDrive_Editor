@@ -183,18 +183,20 @@ def test_dragging_pans_without_connecting(connecting):
 
 def test_preview_line_follows_mouse(connecting):
     window = connecting(ConnectionType.DUAL)
-    assert tool(window).preview_line is None
+    assert tool(window).preview.path is None
 
     click(window, view_pos(window, 0, 0))
     hover(window, view_pos(window, 5, 20))
 
-    line = tool(window).preview_line
-    assert (line.x1(), line.y1()) == (0, 0)
-    assert (line.x2(), line.y2()) == pytest.approx((5, 20), abs=0.5)
+    line = tool(window).preview.path
+    start, end = (line.elementAt(index) for index in range(2))
+
+    assert (start.x, start.y) == (0, 0)
+    assert (end.x, end.y) == pytest.approx((5, 20), abs=0.5)
     assert cursor_shape(window) == Qt.CrossCursor
 
     press_escape(window)
-    assert tool(window).preview_line is None
+    assert tool(window).preview.path is None
 
 
 def test_switching_tool_ends_chain(connecting):

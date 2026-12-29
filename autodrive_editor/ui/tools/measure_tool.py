@@ -92,11 +92,10 @@ class MeasureTool(MapTool):
 
             return True
 
-        # Releasing after panning the map is not a measurement click.
-        if not self._end_pan():
-            self.measurement_coordinator.handle_release(position, event.modifiers())
+        return super().mouse_release(event)
 
-        return True
+    def click(self, event: QMouseEvent):
+        self.measurement_coordinator.handle_release(event.position().toPoint(), event.modifiers())
 
     def cancel(self) -> bool:
         self._point_drag.reset()
@@ -118,7 +117,7 @@ class MeasureTool(MapTool):
         if self._point_drag.is_dragging:
             return Qt.SizeAllCursor
 
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
+        return super().cursor_at(view_position)
 
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
         return Qt.CrossCursor

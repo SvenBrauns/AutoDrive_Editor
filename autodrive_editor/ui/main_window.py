@@ -110,7 +110,6 @@ from autodrive_editor.ui.tools.parallel_lane_tool import ParallelLaneTool
 from autodrive_editor.ui.tools.path_tool import PathTool
 from autodrive_editor.ui.tools.rotate_selection_tool import RotateSelectionTool
 from autodrive_editor.ui.tools.select_tool import SelectTool
-from autodrive_editor.ui.tools.toggle_node_type_tool import ToggleNodeTypeTool
 from autodrive_editor.ui.update_controller import UpdateController
 from autodrive_editor.ui.vehicle_parking_controller import VehicleParkingController
 
@@ -777,7 +776,11 @@ class MainWindow(QMainWindow):
 
         self.view.register_tool(
             InteractionMode.TOGGLE_NODE_TYPE,
-            ToggleNodeTypeTool(self.view, self.node_type_operation),
+            NodeClickTool(
+                self.view,
+                self.node_type_operation.toggle_at,
+                tr("Click a node to switch between regular and subprio"),
+            ),
         )
 
         self.view.register_tool(

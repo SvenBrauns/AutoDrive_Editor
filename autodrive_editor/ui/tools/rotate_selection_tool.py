@@ -6,7 +6,8 @@ from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItemGroup, QGraphic
 
 from autodrive_editor.editing.operations.rotate_selection import RotateSelectionOperation
 from autodrive_editor.i18n import tr
-from autodrive_editor.ui.tools.map_tool import DragGesture, MapTool, is_alive_in_scene
+from autodrive_editor.ui.tools.map_tool import DragGesture, MapTool
+from autodrive_editor.ui.tools.preview_items import is_alive_in_scene
 
 
 class RotateSelectionTool(MapTool):
@@ -117,13 +118,10 @@ class RotateSelectionTool(MapTool):
         if self._rotation_drag.is_dragging:
             return Qt.ClosedHandCursor
 
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
+        return super().cursor_at(view_position)
 
-        if self.is_on_ring(view_position):
-            return Qt.PointingHandCursor
-
-        return Qt.OpenHandCursor
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
+        return Qt.PointingHandCursor if self.is_on_ring(view_position) else Qt.OpenHandCursor
 
     def is_on_ring(self, view_position: QPoint) -> bool:
         if self._ring is None:

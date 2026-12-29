@@ -1,13 +1,12 @@
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import QGraphicsPathItem
+from PySide6.QtCore import QPoint
+from PySide6.QtGui import QMouseEvent
 
 from autodrive_editor.editing.operations.field_ring import FieldRingOperation
 from autodrive_editor.editing.path_shapes import Point
-from autodrive_editor.ui.tools.map_tool import is_alive_in_scene
 from autodrive_editor.ui.tools.node_click_tool import NodeClickTool
+from autodrive_editor.ui.tools.preview_items import PreviewLine, path_through
 
 
 class FieldRingTool(NodeClickTool):
@@ -30,8 +29,7 @@ class FieldRingTool(NodeClickTool):
 
         self.operation = operation
         self._color_provider = color_provider
-        self._z_value = z_value
-        self._item: QGraphicsPathItem | None = None
+        self.preview = PreviewLine(view, z_value)
 
     def deactivate(self):
         super().deactivate()
@@ -50,37 +48,14 @@ class FieldRingTool(NodeClickTool):
         super().mouse_leave()
         self._show_rings([])
 
-    @property
-    def preview_path(self) -> QPainterPath | None:
-        """The dashed preview in scene coordinates, if it is shown."""
-
-        item = self._item if is_alive_in_scene(self._item, self.view.scene()) else None
-
-        return item.path() if item is not None and item.isVisible() else None
-
     def _map_position(self, view_position: QPoint) -> Point:
         position = self.view.mapToScene(view_position)
 
         return position.x(), position.y()
 
     def _show_rings(self, rings: list[list[Point]]):
-        if not is_alive_in_scene(self._item, self.view.scene()):
-            if not rings:
-                return
-
-            self._item = QGraphicsPathItem()
-            self._item.setZValue(self._z_value)
-            self._item.setAcceptedMouseButtons(Qt.NoButton)
-            self.view.scene().addItem(self._item)
-
-        path = QPainterPath()
-
-        for ring in rings:
-            path.addPolygon(QPolygonF([QPointF(*point) for point in ring]))
-            path.closeSubpath()
-
-        pen = QPen(QColor(*self._color_provider()), 2.0, Qt.DashLine)
-        pen.setCosmetic(True)
-        self._item.setPen(pen)
-        self._item.setPath(path)
-        self._item.setVisible(bool(rings))
+        if rings:
+            closed = [[*ring, ring[0]] for ring in rings]
+            self.preview.show(path_through(closed), self._color_provider())
+        else:
+            self.preview.hide()

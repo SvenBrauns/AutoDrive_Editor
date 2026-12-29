@@ -16,8 +16,8 @@ class NodeClickTool(MapTool):
     if the tool has a step to cancel.
 
     The cursor shows a pointing hand over a node, or over whatever
-    is_target reports for tools that click something else. hover_text, if given, is shown next
-    to the pointer while it is not empty."""
+    is_target reports for tools that click something else, and free_cursor elsewhere. hover_text,
+    if given, is shown next to the pointer while it is not empty."""
 
     def __init__(
         self,
@@ -27,6 +27,8 @@ class NodeClickTool(MapTool):
         cancel: Callable[[], bool] | None = None,
         is_target: Callable[[QPoint], bool] | None = None,
         hover_text: Callable[[QPoint], str] | None = None,
+        target_cursor: Qt.CursorShape = Qt.PointingHandCursor,
+        free_cursor: Qt.CursorShape = Qt.OpenHandCursor,
     ):
         super().__init__(view)
 
@@ -35,6 +37,8 @@ class NodeClickTool(MapTool):
         self._cancel = cancel
         self._is_target = is_target or view.has_node_at
         self._hover_text = hover_text
+        self._target_cursor = target_cursor
+        self._free_cursor = free_cursor
         # A label of its own, since a QToolTip is hidden and faded by Qt's timers.
         self._hover_label: QLabel | None = None
 
@@ -93,15 +97,8 @@ class NodeClickTool(MapTool):
         label.show()
         label.raise_()
 
-    def mouse_release(self, event: QMouseEvent) -> bool:
-        if event.button() != Qt.LeftButton:
-            return False
-
-        # Only a click acts. Releasing after a pan does nothing.
-        if not self._end_pan():
-            self._click(event.position().toPoint())
-
-        return True
+    def click(self, event: QMouseEvent):
+        self._click(event.position().toPoint())
 
     def cancel(self) -> bool:
         return self._cancel() if self._cancel is not None else False
@@ -109,11 +106,5 @@ class NodeClickTool(MapTool):
     def status_hint(self) -> str | None:
         return self._hint() if callable(self._hint) else self._hint
 
-    def cursor_at(self, view_position: QPoint) -> Qt.CursorShape:
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
-
-        if self._is_target(view_position):
-            return Qt.PointingHandCursor
-
-        return Qt.OpenHandCursor
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
+        return self._target_cursor if self._is_target(view_position) else self._free_cursor

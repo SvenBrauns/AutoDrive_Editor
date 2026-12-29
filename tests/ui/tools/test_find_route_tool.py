@@ -43,9 +43,9 @@ def test_clicks_on_free_ground_and_nodes_add_waypoints_and_show_the_route(window
 
     assert waypoint_ids(window) == [None, 3]
     tool = window.generators.tool.current
-    assert tool._route_item.isVisible() and not tool._route_item.path().isEmpty()
-    assert tool._blocked_item.path().isEmpty()
-    assert tool._gap_item.path().isEmpty()
+    assert not tool.route_line.path.isEmpty()
+    assert tool.blocked_line.path.isEmpty()
+    assert tool.gap_line.path.isEmpty()
 
 
 def test_a_gap_is_drawn_where_no_route_was_found(window, monkeypatch):
@@ -62,7 +62,7 @@ def test_a_gap_is_drawn_where_no_route_was_found(window, monkeypatch):
     wait(window)
 
     tool = window.generators.tool.current
-    assert tool._gap_item.isVisible() and not tool._gap_item.path().isEmpty()
+    assert not tool.gap_line.path.isEmpty()
 
 
 def test_dragging_a_node_moves_it_and_adds_no_waypoint(window):
@@ -213,7 +213,7 @@ def test_delete_removes_the_waypoint_under_the_pointer_not_the_selection(window)
     tool = window.generators.tool.current
 
     hover(window, view_pos(window, 10, 20))
-    assert tool._handle_items[1].pen().color() == HOVER_COLOR
+    assert tool.handles.items[1].pen().color() == HOVER_COLOR
 
     QTest.keyClick(window.view, Qt.Key_Delete)
 

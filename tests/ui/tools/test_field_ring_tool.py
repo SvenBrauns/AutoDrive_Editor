@@ -27,11 +27,11 @@ def ring_tool(window):
 def test_the_ring_is_shown_while_the_pointer_is_on_a_field(window):
     hover(window, view_pos(window, 185, 0))
 
-    assert ring_tool(window).preview_path.boundingRect().right() == pytest.approx(190.3, abs=0.3)
+    assert ring_tool(window).preview.path.boundingRect().right() == pytest.approx(190.3, abs=0.3)
 
     hover(window, view_pos(window, 195, 0))
 
-    assert ring_tool(window).preview_path is None
+    assert ring_tool(window).preview.path is None
 
 
 def test_a_click_creates_the_ring_with_the_chosen_options_in_a_plan(window):
@@ -50,4 +50,4 @@ def test_the_preview_goes_with_the_task(window):
     hover(window, view_pos(window, 185, 0))
     window.set_generate_task(GenerateTask.ROUTE)
 
-    assert ring_tool(window).preview_path is None
+    assert ring_tool(window).preview.path is None

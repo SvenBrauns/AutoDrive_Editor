@@ -37,7 +37,7 @@ def test_right_click_ends_connection_chain_and_keeps_tool(zoomed_window):
     assert read_connection_state(data, 1, 3) == NO_CONNECTION
     assert zoomed_window.connect_nodes_operation.start_node.node_id == 3
     assert zoomed_window.view.interaction_mode == InteractionMode.CONNECT_REGULAR
-    assert zoomed_window.view.active_tool.preview_line is not None  # new chain from 3
+    assert zoomed_window.view.active_tool.preview.path is not None  # new chain from 3
 
 
 def test_right_click_during_node_drag_puts_nodes_back(zoomed_window):
