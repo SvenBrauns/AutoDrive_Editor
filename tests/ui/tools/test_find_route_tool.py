@@ -33,7 +33,7 @@ def wait(window):
 
 
 def waypoint_ids(window):
-    return [waypoint.node_id for waypoint in window.find_route_operation.waypoints]
+    return [waypoint.node_id for waypoint in window.find_route_operation.waypoints.in_order()]
 
 
 def test_clicks_on_free_ground_and_nodes_add_waypoints_and_show_the_route(window):
@@ -77,7 +77,7 @@ def test_dragging_a_free_waypoint_moves_it(window):
     start = view_pos(window, 0, 20)
     drag(window, start, start + QPoint(40, 0))
 
-    assert window.find_route_operation.waypoints[0].x > 2
+    assert window.find_route_operation.waypoints.in_order()[0].x > 2
 
 
 def test_right_click_backspace_and_escape_remove_waypoints(window):
@@ -85,13 +85,13 @@ def test_right_click_backspace_and_escape_remove_waypoints(window):
         click(window, view_pos(window, x, 20))
 
     click(window, view_pos(window, 10, 20), Qt.RightButton)
-    assert len(window.find_route_operation.waypoints) == 2
+    assert len(window.find_route_operation.waypoints.in_order()) == 2
 
     QTest.keyClick(window.view, Qt.Key_Backspace)
-    assert len(window.find_route_operation.waypoints) == 1
+    assert len(window.find_route_operation.waypoints.in_order()) == 1
 
     press_escape(window)
-    assert window.find_route_operation.waypoints == []
+    assert window.find_route_operation.waypoints.in_order() == []
 
 
 def test_without_drivability_map_no_waypoint_is_added(window):
@@ -133,7 +133,7 @@ def test_discarding_the_plan_removes_routes_and_waypoints(window):
 
     assert list(data.nodes) == [1, 2, 3]
     assert waypoint_ids(window) == []
-    assert window.find_route_operation.shown_route is None
+    assert window.find_route_operation.shown_routes == []
 
 
 def test_the_options_pick_what_generate_creates(window):
@@ -188,7 +188,7 @@ def test_dragging_the_route_inserts_a_waypoint_there(window):
     drag(window, view_pos(window, 20, 20), view_pos(window, 20, 26))
     wait(window)
 
-    waypoints = window.find_route_operation.waypoints
+    waypoints = window.find_route_operation.waypoints.in_order()
     assert len(waypoints) == 3
     assert waypoints[1].x == pytest.approx(20, abs=0.5)
     assert waypoints[1].z == pytest.approx(26, abs=0.5)
@@ -201,7 +201,7 @@ def test_dragging_the_route_inserts_a_waypoint_there(window):
 def test_click_on_a_connection_adds_a_waypoint_on_it(window):
     click(window, view_pos(window, 5, 0))
 
-    waypoint = window.find_route_operation.waypoints[0]
+    waypoint = window.find_route_operation.waypoints.in_order()[0]
     assert waypoint.connection in {(1, 2), (2, 1)}
     assert (waypoint.x, waypoint.z) == pytest.approx((5, 0), abs=0.5)
 
@@ -217,7 +217,7 @@ def test_delete_removes_the_waypoint_under_the_pointer_not_the_selection(window)
 
     QTest.keyClick(window.view, Qt.Key_Delete)
 
-    assert [round(w.x) for w in window.find_route_operation.waypoints] == [0, 20]
+    assert [round(w.x) for w in window.find_route_operation.waypoints.in_order()] == [0, 20]
     assert 1 in window.project_coordinator.autodrive_data.nodes
 
     window.delete_selection()  # the Delete action: nothing hovered, deletes the selection
@@ -231,7 +231,7 @@ def test_ctrl_z_first_takes_back_waypoints_then_the_plan(window):
 
     window.actions.undo_action.trigger()
 
-    assert len(window.find_route_operation.waypoints) == 1
+    assert len(window.find_route_operation.waypoints.in_order()) == 1
 
 
 def test_enter_starts_empty(window):
@@ -241,7 +241,7 @@ def test_enter_starts_empty(window):
 
     assert window.generators.tool.confirm()
 
-    assert window.find_route_operation.waypoints == []
+    assert window.find_route_operation.waypoints.in_order() == []
 
 
 def test_options_bar_buttons_remove_the_last_waypoint_and_clear(window):
@@ -251,10 +251,10 @@ def test_options_bar_buttons_remove_the_last_waypoint_and_clear(window):
     assert not options.route_options.isHidden()
 
     options.remove_last_button.click()
-    assert len(window.find_route_operation.waypoints) == 2
+    assert len(window.find_route_operation.waypoints.in_order()) == 2
 
     options.clear_button.click()
-    assert window.find_route_operation.waypoints == []
+    assert window.find_route_operation.waypoints.in_order() == []
 
 
 def test_shift_and_ctrl_click_on_nodes_add_starts_and_ends(window):
@@ -264,9 +264,9 @@ def test_shift_and_ctrl_click_on_nodes_add_starts_and_ends(window):
     wait(window)
 
     operation = window.find_route_operation
-    assert [operation.points[key].node_id for key in operation.starts] == [1, 2]
-    assert [operation.points[key].node_id for key in operation.ends] == [3]
+    assert [operation.waypoints.points[key].node_id for key in operation.waypoints.starts] == [1, 2]
+    assert [operation.waypoints.points[key].node_id for key in operation.waypoints.ends] == [3]
     assert len(operation.shown_routes) == 2
 
     click(window, view_pos(window, 0, 20), modifiers=Qt.ShiftModifier)
-    assert len(operation.points) == 3
+    assert len(operation.waypoints.points) == 3

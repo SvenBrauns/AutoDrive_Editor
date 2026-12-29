@@ -208,7 +208,7 @@ class FindRouteTool(MapTool):
         return self.operation.remove_last()
 
     def remove_hovered(self) -> bool:
-        if self._hovered not in self.operation.points:
+        if self._hovered not in self.operation.waypoints.points:
             return False
 
         index, self._hovered = self._hovered, None
@@ -274,7 +274,7 @@ class FindRouteTool(MapTool):
         return self.operation.legs_at(scene_position.x(), scene_position.y(), tolerance)
 
     def _waypoint_at(self, view_position: QPoint, free_only: bool = False) -> int | None:
-        for key, waypoint in reversed(self.operation.points.items()):
+        for key, waypoint in reversed(self.operation.waypoints.points.items()):
             if free_only and not waypoint.is_free:
                 continue
 
@@ -314,14 +314,14 @@ class FindRouteTool(MapTool):
         self.blocked_line.show(path_through(blocked), BLOCKED_COLOR, 4.0, Qt.SolidLine, opacity)
         self.gap_line.show(path_through(gaps), BLOCKED_COLOR, 2.5, opacity=opacity)
 
-        points = {key: (point.x, point.z) for key, point in operation.points.items()}
-        guides = [[points[key] for key in keys] for keys in operation.routes]
+        points = {key: (point.x, point.z) for key, point in operation.waypoints.points.items()}
+        guides = [[points[key] for key in keys] for keys in operation.waypoints.routes]
         self._guide.show(path_through(guides), GUIDE_COLOR, 1.0, Qt.DotLine)
         self._update_handles()
 
     def _update_handles(self):
-        keys = list(self.operation.points)
-        waypoints = list(self.operation.points.values())
+        keys = list(self.operation.waypoints.points)
+        waypoints = list(self.operation.waypoints.points.values())
 
         def look(index: int) -> tuple[QPen, bool]:
             hovered = keys[index] == self._hovered

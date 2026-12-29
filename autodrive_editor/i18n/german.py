@@ -740,9 +740,7 @@ TEXTS = {
     "Click waypoints; a drivable route is found through them": "Wegpunkte anklicken; eine befahrbare Route durch sie wird gesucht",
     "Find route adds routes in planning mode": "Route finden fügt Routen nur im Planungsmodus hinzu",
     "The route is still being searched": "Die Route wird noch gesucht",
-    "The route crosses obstacles (red). Move or add waypoints first": "Die Route kreuzt Hindernisse (rot). Zuerst Wegpunkte verschieben oder hinzufügen",
     "Route with {count} new nodes added": "Route mit {count} neuen Nodes hinzugefügt",
-    "No route found through the waypoints": "Keine Route durch die Wegpunkte gefunden",
     "Waypoints {first} and {second} are too close for the curve radius of {radius} m (red dashed). Move them apart": (
         "Die Wegpunkte {first} und {second} liegen zu nah für den Kurvenradius von {radius} m "
         "(rot gestrichelt). Weiter auseinander schieben"
