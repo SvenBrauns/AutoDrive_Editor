@@ -28,7 +28,8 @@ from autodrive_editor.editing.geometry import (
 )
 from autodrive_editor.editing.path_shapes import spaced_points
 from autodrive_editor.editing.routes.dubins import Pose, shortest_path
-from autodrive_editor.editing.routes.route_finder import Grid, Route, RouteRequest, Vehicle
+from autodrive_editor.editing.routes.route_finder import Route, RouteRequest, Vehicle
+from autodrive_editor.editing.routes.route_ground import Grid
 from autodrive_editor.file_io.navigation_costmap import NavigationCostmap
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
@@ -964,15 +965,7 @@ class _BlockedCheck:
             return
 
         margin = max(ALONG_ROAD + 3 * radius + OPPOSITE_LANE, reach + 3 * radius)
-        half_width, half_height = costmap.width / 2, costmap.height / 2
-        x, z = self.junction
-        bounds = (
-            max(0, math.floor(x - margin + half_width)),
-            max(0, math.floor(z - margin + half_height)),
-            min(costmap.width, math.ceil(x + margin + half_width)),
-            min(costmap.height, math.ceil(z + margin + half_height)),
-        )
-        self.grid = Grid(costmap, bounds, vehicle.width / 2 + vehicle.margin)
+        self.grid = Grid(costmap, [self.junction], margin, vehicle.width / 2 + vehicle.margin)
 
     def is_clear(self, points: list[Point], free_points: tuple[Point, ...]) -> bool:
         """Whether the points stay clear, apart from those within FREE_RADIUS of the free points

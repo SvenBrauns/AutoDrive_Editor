@@ -182,7 +182,7 @@ def test_a_route_with_a_gap_names_the_waypoint_and_is_not_added(qapp, monkeypatc
     monkeypatch.setattr(
         "autodrive_editor.editing.routes.route_pipeline.LegBuilder.build", lambda *a: None
     )
-    monkeypatch.setattr("autodrive_editor.editing.routes.route_finder.MAX_EXPANSIONS", 5)
+    monkeypatch.setattr("autodrive_editor.editing.routes.route_search.MAX_EXPANSIONS", 5)
     route = Fixture(qapp)
     route.start_plan()
 

@@ -53,9 +53,9 @@ def test_a_gap_is_drawn_where_no_route_was_found(window, monkeypatch):
     monkeypatch.setattr(
         "autodrive_editor.editing.routes.route_pipeline.LegBuilder.build", lambda *a: None
     )
-    monkeypatch.setattr("autodrive_editor.editing.routes.route_finder.MAX_EXPANSIONS", 1)
+    monkeypatch.setattr("autodrive_editor.editing.routes.route_search.MAX_EXPANSIONS", 1)
     monkeypatch.setattr(
-        "autodrive_editor.editing.routes.route_finder._Search._dubins_end", lambda *a: None
+        "autodrive_editor.editing.routes.route_search.Search._dubins_end", lambda *a: None
     )
     click(window, view_pos(window, 0, 20))
     click(window, view_pos(window, 40, 20))

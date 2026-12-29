@@ -9,14 +9,14 @@ no more and lies on no worse ground and no closer to blocked cells. Its corners 
 arcs. The cheapest leg that passes the check is taken: no blocked cells or cells within the safety
 distance outside the free zones.
 
-The costs come from the route finder's search (route_finder._Search), so both agree.
+The costs come from route_ground as for the search, so both agree.
 """
 
 import heapq
 import math
 from dataclasses import dataclass
 
-from autodrive_editor.editing.geometry import heading_to, point_ahead
+from autodrive_editor.editing.geometry import heading_to, lerp, point_ahead
 from autodrive_editor.editing.routes.dubins import Pose
 from autodrive_editor.editing.routes.route_geometry import (
     MAX_ARC,
@@ -27,6 +27,7 @@ from autodrive_editor.editing.routes.route_geometry import (
     sample,
     turn_straight_turn,
 )
+from autodrive_editor.editing.routes.route_ground import CELL_STEPS, SAMPLE, Ground, furthest
 
 # Lead-in and lead-out along the end headings, in radii.
 LEAD = 1.0
@@ -41,9 +42,6 @@ MAX_PUSHES = 12
 # How often the rough path search looks whether it was cancelled.
 CANCEL_CHECK = 10_000
 
-STEPS = [(-1, 0, 1.0), (1, 0, 1.0), (0, -1, 1.0), (0, 1, 1.0)]
-STEPS += [(dx, dz, math.sqrt(2)) for dx in (-1, 1) for dz in (-1, 1)]
-
 
 @dataclass
 class Leg:
@@ -55,15 +53,8 @@ class Leg:
 
 
 class LegBuilder:
-    def __init__(self, search, radius: float, step: float, cheapest: float):
-        """`search` gives the costs and the grid (route_finder._Search); `step` is the distance
-        of the points; `cheapest` the lowest cost per metre on the grid (planned lanes count)."""
-
-        self.search = search
-        self.grid = search.grid
-        self.radius = radius
-        self.step = step
-        self.cheapest = cheapest
+    def __init__(self, ground: Ground):
+        self.ground, self.grid, self.radius = ground, ground.grid, ground.radius
 
     def build(
         self,
@@ -96,7 +87,7 @@ class LegBuilder:
             if leg is not None and (best is None or leg.cost < best.cost):
                 best = leg
 
-        if best is not None and not self.search.lanes and self._on_cheapest_ground(best.points):
+        if best is not None and not self.ground.lanes and self._on_cheapest_ground(best.points):
             return best
 
         lead_in = (
@@ -123,7 +114,7 @@ class LegBuilder:
                 fixed.add(len(corners) - 2)
 
             corners = self._without_needless_corners(corners, fixed)
-            worst_ground = max(self.search._ground_class(point)[1] for point in rough[0])
+            worst_ground = max(self.ground.kind(*point)[1] for point in rough[0])
             leg = self._checked(corners, "rough path", worst_ground)
 
             if leg is not None and (best is None or leg.cost < best.cost):
@@ -149,7 +140,7 @@ class LegBuilder:
             failed = None
 
             for number, piece in enumerate(pieces):
-                for point in sample([piece], self.step)[1:]:
+                for point in sample([piece], SAMPLE)[1:]:
                     piece_cost = self._piece_cost(points[-1], point, worst_ground)
 
                     if piece_cost is None:
@@ -176,27 +167,27 @@ class LegBuilder:
     def _piece_cost(self, a: Point, b: Point, worst_ground: float = math.inf) -> float | None:
         """Cost of driving from a to b at b's cell; None on a blocked cell or one within the
         safety distance outside the free zones, on ground worse than `worst_ground` (see
-        _Search._ground_class), or off the grid."""
+        Ground.kind), or off the grid."""
 
-        search, grid = self.search, self.grid
+        ground, grid = self.ground, self.grid
         index = grid.index(*b)
 
-        if index is None or grid.blocked[index] and not search._in_free_zone(*b):
+        if index is None or grid.blocked[index] and not ground.in_free_zone(*b):
             return None
 
-        if worst_ground < math.inf and search._ground_class(b)[1] > worst_ground:
+        if worst_ground < math.inf and ground.kind(*b)[1] > worst_ground:
             return None
 
         length = math.dist(a, b)
-        cost = search._ground_cost(index, *b)
+        cost = ground.cost(index, *b)
 
-        if index in search.lanes:
-            cost *= search._lane_factor(index, (b[0] - a[0]) / length, (b[1] - a[1]) / length)
+        if index in ground.lanes:
+            cost *= ground.lane_factor(index, (b[0] - a[0]) / length, (b[1] - a[1]) / length)
 
         return cost * length
 
     def _on_cheapest_ground(self, points: list[Point]) -> bool:
-        return all(self.search._ground_class(point)[1] <= CHEAPEST_GROUND for point in points)
+        return all(self.ground.kind(*point)[1] <= CHEAPEST_GROUND for point in points)
 
     def _rough_path(
         self, start: Point, goal: Point, cancelled
@@ -204,7 +195,7 @@ class LegBuilder:
         """The cheapest path over the cells from start to goal (A*, 8 neighbours) as cell centres
         with the exact start and goal, and the cost up to each; None if there is none."""
 
-        search, grid = self.search, self.grid
+        ground, grid = self.ground, self.grid
         columns, rows = grid.columns, grid.rows
         first, last = grid.index(*start), grid.index(*goal)
 
@@ -212,14 +203,14 @@ class LegBuilder:
             return None
 
         goal_row, goal_column = divmod(last, columns)
-        lanes = search.lanes
+        lanes = ground.lanes
         cell_costs: dict[int, float] = {}
 
         def cell_cost(index: int) -> float:
             cost = cell_costs.get(index)
 
             if cost is None:
-                cost = cell_costs[index] = search._ground_cost(index)
+                cost = cell_costs[index] = ground.cost(index)
 
             return cost
 
@@ -228,7 +219,9 @@ class LegBuilder:
             d_row, d_column = abs(row - goal_row), abs(column - goal_column)
             diagonal = min(d_row, d_column)
 
-            return self.cheapest * (max(d_row, d_column) - diagonal + math.sqrt(2) * diagonal)
+            return self.ground.cheapest * (
+                max(d_row, d_column) - diagonal + math.sqrt(2) * diagonal
+            )
 
         costs = {first: 0.0}
         parents: dict[int, int] = {}
@@ -252,7 +245,7 @@ class LegBuilder:
             row, column = divmod(index, columns)
             own = cell_cost(index)
 
-            for d_column, d_row, length in STEPS:
+            for d_column, d_row, length in CELL_STEPS:
                 other_column, other_row = column + d_column, row + d_row
 
                 if not (0 <= other_column < columns and 0 <= other_row < rows):
@@ -261,13 +254,10 @@ class LegBuilder:
                 other = other_row * columns + other_column
                 step_cost = cell_cost(other)
 
-                if step_cost == math.inf:
-                    continue
-
                 if lanes and (index in lanes or other in lanes):
                     direction = (d_column / length, d_row / length)
-                    own_part = own * search._lane_factor(index, *direction)
-                    step_cost *= search._lane_factor(other, *direction)
+                    own_part = own * ground.lane_factor(index, *direction)
+                    step_cost *= ground.lane_factor(other, *direction)
                     new_cost = cost + length * (own_part + step_cost) / 2
                 else:
                     new_cost = cost + length * (own + step_cost) / 2
@@ -294,36 +284,17 @@ class LegBuilder:
         """The corners of the rough path that are needed: from each corner, the furthest point
         that a straight piece can reach (see _shortcut_fits); the first and last point stay."""
 
-        classes = [self.search._ground_class(point) for point in points]
+        classes = [self.ground.kind(*point) for point in points]
         corners = [points[0]]
         index = 0
 
         while index < len(points) - 1:
-            # Doubling the reach until a shortcut fails, then halving.
-            good, bad, span = index + 1, len(points), 2
 
-            while index + span < len(points):
-                if not self._shortcut_fits(points, costs, classes, index, index + span):
-                    bad = index + span
-                    break
+            def fits(target, first=index) -> bool:
+                return self._shortcut_fits(points, costs, classes, first, target)
 
-                good, span = index + span, span * 2
-            else:
-                if self._shortcut_fits(points, costs, classes, index, len(points) - 1):
-                    good = len(points) - 1
-                else:
-                    bad = len(points) - 1
-
-            while bad - good > 1:
-                middle = (good + bad) // 2
-
-                if self._shortcut_fits(points, costs, classes, index, middle):
-                    good = middle
-                else:
-                    bad = middle
-
-            corners.append(points[good])
-            index = good
+            index = furthest(index, len(points) - 1, fits)
+            corners.append(points[index])
 
         return corners
 
@@ -375,27 +346,27 @@ class LegBuilder:
         return corners
 
     def _measured(self, a: Point, b: Point, limits=None) -> tuple[float, int, float] | None:
-        """Cost, highest blocked class and worst ground (see _Search._ground_class) of a straight
+        """Cost, highest blocked class and worst ground (see Ground.kind) of a straight
         piece; None if it is off the grid or exceeds the limits, given in the same order."""
 
         length = math.dist(a, b)
-        count = max(1, math.ceil(length / self.step))
+        count = max(1, math.ceil(length / SAMPLE))
         cost, most_blocked, worst_ground = 0.0, 0, 0.0
         previous = a
 
         for k in range(1, count + 1):
-            point = (a[0] + (b[0] - a[0]) * k / count, a[1] + (b[1] - a[1]) * k / count)
+            point = lerp(a, b, k / count)
             index = self.grid.index(*point)
 
             if index is None:
                 return None
 
-            blocked, ground = self.search._ground_class(point)
-            piece = self.search._ground_cost(index, *point)
+            blocked, ground = self.ground.kind(*point)
+            piece = self.ground.cost(index, *point)
 
-            if index in self.search.lanes:
+            if index in self.ground.lanes:
                 direction = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
-                piece *= self.search._lane_factor(index, *direction)
+                piece *= self.ground.lane_factor(index, *direction)
 
             cost += piece * math.dist(previous, point)
             most_blocked, worst_ground = max(most_blocked, blocked), max(worst_ground, ground)

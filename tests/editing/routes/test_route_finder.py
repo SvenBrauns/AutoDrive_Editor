@@ -5,19 +5,20 @@ import pytest
 from costmap_helpers import GRASS, ROAD, make_costmap
 
 from autodrive_editor.editing.routes.dubins import shortest_path
-from autodrive_editor.editing.routes.route_finder import (
-    LOOP_CIRCLES,
-    SWERVE_COST,
+from autodrive_editor.editing.routes.route_finder import RouteFinder, _too_close_leg
+from autodrive_editor.editing.routes.route_ground import (
     Grid,
-    RouteFinder,
+    Ground,
     RouteRequest,
     Vehicle,
-    _is_loop,
-    _loop_start,
-    _Node,
-    _Search,
-    _too_close_leg,
     cell_cost,
+)
+from autodrive_editor.editing.routes.route_search import (
+    SWERVE_COST,
+    Node,
+    Search,
+    is_loop,
+    loop_start,
 )
 from autodrive_editor.file_io.navigation_costmap import NavigationCostmap
 
@@ -28,6 +29,12 @@ def find(costmap, request):
     route = RouteFinder(costmap, VEHICLE).find(request)
 
     return None if route is None else route.points
+
+
+def make_search(costmap, waypoints, margin=60):
+    request = RouteRequest(waypoints)
+
+    return Search(Ground(costmap, VEHICLE, request, margin), request)
 
 
 def max_turn(points):
@@ -181,7 +188,7 @@ def test_planned_lanes_in_the_direction_are_followed():
 
 
 def test_widened_blocked_cells():
-    grid = Grid(make_costmap(20, blocked=[(0, 0, 1, 1)]), (0, 0, 20, 20), 2.0)
+    grid = Grid(make_costmap(20, blocked=[(0, 0, 1, 1)]), [(0, 0)], 10, 2.0)
 
     assert grid.blocked[grid.index(0.5, 0.5)]
     assert grid.blocked[grid.index(2.5, 0.5)]
@@ -222,7 +229,7 @@ def test_debug_log_tells_that_the_route_crosses_blocked_cells(caplog):
 
 def test_a_stuck_search_ends_the_route_there_with_a_gap_through_the_rest(monkeypatch):
     # Few steps, so the search gets stuck before the goal.
-    monkeypatch.setattr("autodrive_editor.editing.routes.route_finder.MAX_EXPANSIONS", 20)
+    monkeypatch.setattr("autodrive_editor.editing.routes.route_search.MAX_EXPANSIONS", 20)
     waypoints = ((-40, 0), (31, 0), (60, 40))
     route = RouteFinder(make_costmap(blocked=CLOSED_AREA), VEHICLE).find(RouteRequest(waypoints))
 
@@ -254,7 +261,6 @@ def test_waypoints_are_too_close_only_where_both_headings_are_fixed():
 
 def test_a_u_turn_is_no_loop_but_a_full_circle_is():
     radius = 8
-    reach = LOOP_CIRCLES * math.tau * radius
     u_turn = [
         (radius * math.sin(a / 20 * math.pi), radius * (1 - math.cos(a / 20 * math.pi)))
         for a in range(21)
@@ -264,24 +270,24 @@ def test_a_u_turn_is_no_loop_but_a_full_circle_is():
         for a in range(21)
     ]
 
-    assert _loop_start(u_turn, reach) is None
-    assert _loop_start([(-30, 0), *circle, (30, 0)], reach) in (0, 1)
+    assert loop_start(u_turn, radius) is None
+    assert loop_start([(-30, 0), *circle, (30, 0)], radius) in (0, 1)
 
 
 def test_driving_round_a_large_building_is_no_loop():
     corners = [(0, 0), (100, 0), (100, 100), (0, 100), (0, -10)]
 
-    assert _loop_start(corners, LOOP_CIRCLES * math.tau * 8) is None
+    assert loop_start(corners, 8) is None
 
 
 def test_dubins_paths_with_loops_are_recognised():
-    assert _is_loop(shortest_path((0, 0, 0), (-5, 0, 0), 8))
-    assert not _is_loop(shortest_path((0, 0, 0), (0, 20, math.pi), 8))
+    assert is_loop(shortest_path((0, 0, 0), (-5, 0, 0), 8))
+    assert not is_loop(shortest_path((0, 0, 0), (0, 20, math.pi), 8))
 
 
 def test_the_window_grows_only_when_the_search_reaches_its_edge(monkeypatch, caplog):
     # Stuck inside the closed area long before the window's edge.
-    monkeypatch.setattr("autodrive_editor.editing.routes.route_finder.MAX_EXPANSIONS", 300)
+    monkeypatch.setattr("autodrive_editor.editing.routes.route_search.MAX_EXPANSIONS", 300)
     request = RouteRequest(((-40, 0), (31, 0)))
 
     with caplog.at_level("DEBUG", logger="autodrive_editor.editing.routes.route_finder"):
@@ -291,11 +297,7 @@ def test_the_window_grows_only_when_the_search_reaches_its_edge(monkeypatch, cap
 
 
 def test_a_cancelled_search_stops_while_measuring_the_cells():
-    search = _Search(
-        RouteFinder(make_costmap(size=400), VEHICLE), RouteRequest(((-40, 0), (40, 0))), 150
-    )
-
-    assert search._costs_to(0, lambda: True) is None
+    assert make_search(make_costmap(size=400), ((-40, 0), (40, 0)), 150).run(lambda: True) is None
     assert (
         RouteFinder(make_costmap(), VEHICLE).find(RouteRequest(((-40, 0), (40, 0))), lambda: True)
         is None
@@ -313,9 +315,9 @@ def swerves(points):
 
 
 def test_changing_from_a_left_to_a_right_turn_costs_extra():
-    search = _Search(RouteFinder(make_costmap(), VEHICLE), RouteRequest(((0, 0), (40, 0))), 60)
+    search = make_search(make_costmap(), ((0, 0), (40, 0)))
     left = 1 / VEHICLE.turning_radius
-    node = _Node((0.0, 0.0, 0.0), 0.0, None, curvature=left)
+    node = Node((0.0, 0.0, 0.0), 0.0, None, curvature=left)
 
     swerved = search._step(node, -left).cost
     kept = search._step(node, left).cost
@@ -351,10 +353,10 @@ def test_shortcut_does_not_move_onto_worse_ground():
     # A detour on the road at z = 10 around a grass patch at z = 0, given a high cost so only
     # the kind of ground can refuse the straight shortcut.
     def shortcut(costmap):
-        search = _Search(RouteFinder(costmap, VEHICLE), RouteRequest(((-20, 0), (20, 0))), 60)
-        start = _Node((-20.0, 0.0, 0.0), 0.0, None, [(-20.0, 0.0)])
+        search = make_search(costmap, ((-20, 0), (20, 0)))
+        start = Node((-20.0, 0.0, 0.0), 0.0, None, [(-20.0, 0.0)])
         detour = [(-20.0, 10.0), (20.0, 10.0), (20.0, 0.0)]
-        end = _Node((20.0, 0.0, 0.0), 1000.0, start, detour)
+        end = Node((20.0, 0.0, 0.0), 1000.0, start, detour)
         worst = [search._worst_ground(node.points) for node in (start, end)]
 
         return search._shortcut([start, end], [0.0, 60.0], worst, 0, 1)
