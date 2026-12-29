@@ -115,6 +115,10 @@ GENERATE_TASKS = {
         "generate_roads",
         tr("Roads from the map's traffic lanes: the whole map, a box or a clicked road"),
     ),
+    GenerateTask.FIELD_RING: (
+        "generate_field_ring",
+        tr("Click a field to create a one-way ring along its edge"),
+    ),
 }
 
 MOVE_TOOL = ToolDefinition(
