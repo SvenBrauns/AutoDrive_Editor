@@ -1,11 +1,12 @@
 import math
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPen
+from PySide6.QtGui import QColor, QMouseEvent
 from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItemGroup, QGraphicsLineItem
 
 from autodrive_editor.editing.operations.rotate_selection import RotateSelectionOperation
 from autodrive_editor.i18n import tr
+from autodrive_editor.rendering.screen_size import cosmetic_pen
 from autodrive_editor.ui.tools.map_tool import DragGesture, MapTool
 from autodrive_editor.ui.tools.preview_items import is_alive_in_scene
 
@@ -170,11 +171,7 @@ class RotateSelectionTool(MapTool):
         self._overlay.setVisible(True)
 
     def _create_overlay(self):
-        pen = QPen(self.RING_COLOR)
-
-        pen.setCosmetic(True)
-
-        pen.setWidthF(2.0)
+        pen = cosmetic_pen(self.RING_COLOR, 2.0)
 
         self._overlay = QGraphicsItemGroup()
         self._overlay.setZValue(self._z_value)

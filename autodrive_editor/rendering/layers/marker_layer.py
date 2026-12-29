@@ -4,6 +4,7 @@ from PySide6.QtSvg import QSvgRenderer
 
 from autodrive_editor.model.autodrive_data import AutoDriveData, MarkerData
 from autodrive_editor.rendering.display_style import DisplayStyle
+from autodrive_editor.rendering.label_placer import LabelPlacer
 from autodrive_editor.rendering.layers.map_layer_item import MapLayerItem
 from autodrive_editor.rendering.layers.node_layer import node_diameter_px, node_opacity
 from autodrive_editor.rendering.screen_size import fade_in, screen_size, view_scale
@@ -14,7 +15,6 @@ LABEL_GAP = 2.0
 LABEL_TEXT_COLOR = QColor(15, 45, 82)
 LABEL_BACKGROUND_COLOR = QColor(255, 255, 255, 215)
 LABEL_BORDER_COLOR = QColor(15, 45, 82, 140)
-LABEL_GRID_PX = 128
 # Names start to fade in at this share of marker_name_min_zoom.
 NAME_FADE_START = 0.7
 PARKING_SIGN_COLOR = QColor(30, 90, 200)
@@ -162,33 +162,17 @@ class MarkerLayerItem(MapLayerItem):
         if key == self._label_layout_key:
             return self._labeled_node_ids
 
-        labeled = set()
-        placed_by_cell: dict[tuple[int, int], list[QRectF]] = {}
-
-        # Earlier markers win, so the shown names stay the same while panning.
-        for marker, icon_rect in markers:
-            if not marker.name:
-                continue
-
-            label_rect = self._label_rect(marker.name, icon_rect)
-            cells = grid_cells(label_rect)
-
-            if any(
-                label_rect.intersects(other)
-                for cell in cells
-                for other in placed_by_cell.get(cell, ())
-            ):
-                continue
-
-            for cell in cells:
-                placed_by_cell.setdefault(cell, []).append(label_rect)
-
-            labeled.add(marker.node_id)
+        placer = LabelPlacer()
 
         self._label_layout_key = key
-        self._labeled_node_ids = labeled
+        # Earlier markers win, so the shown names stay the same while panning.
+        self._labeled_node_ids = {
+            marker.node_id
+            for marker, icon_rect in markers
+            if marker.name and placer.place(self._label_rect(marker.name, icon_rect))
+        }
 
-        return labeled
+        return self._labeled_node_ids
 
     def _label_rect(self, name: str, icon_rect: QRectF) -> QRectF:
         width = self._label_widths.get(name)
@@ -256,17 +240,3 @@ def _draw_parking_sign(painter: QPainter, icon_rect: QRectF):
     painter.setFont(font)
     painter.setPen(QColor(255, 255, 255))
     painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "P")
-
-
-def grid_cells(rect: QRectF):
-    """The LABEL_GRID_PX cells a rectangle on screen touches, to find overlapping labels."""
-
-    return [
-        (cell_x, cell_y)
-        for cell_x in range(
-            int(rect.left() // LABEL_GRID_PX), int(rect.right() // LABEL_GRID_PX) + 1
-        )
-        for cell_y in range(
-            int(rect.top() // LABEL_GRID_PX), int(rect.bottom() // LABEL_GRID_PX) + 1
-        )
-    ]

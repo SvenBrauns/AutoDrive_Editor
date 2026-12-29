@@ -8,6 +8,8 @@ from PySide6.QtCore import QLineF, QPoint, QPointF, Qt
 from PySide6.QtGui import QBrush, QColor, QPainterPath, QPen
 from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem
 
+from autodrive_editor.rendering.screen_size import cosmetic_pen
+
 GUIDE_COLOR = QColor(90, 90, 90)
 BLOCKED_COLOR = QColor(230, 30, 30)
 HANDLE_COLOR = QColor(30, 30, 30)
@@ -61,9 +63,8 @@ class PreviewLine:
             self._item.setAcceptedMouseButtons(Qt.NoButton)
             self._view.scene().addItem(self._item)
 
-        pen = QPen(color if isinstance(color, QColor) else QColor(*color), width, style)
-        pen.setCosmetic(True)
-        self._item.setPen(pen)
+        color = color if isinstance(color, QColor) else QColor(*color)
+        self._item.setPen(cosmetic_pen(color, width, style))
         self._item.setPath(path)
         self._item.setOpacity(opacity)
         self._item.setVisible(True)

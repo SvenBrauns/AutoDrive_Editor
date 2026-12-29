@@ -50,7 +50,7 @@ def drawn_connections(renderer):
 def move_node(renderer, node_id, x, z):
     node = renderer.autodrive_data.nodes[node_id]
     node.x, node.z = x, z
-    renderer.update_node_positions({node_id})
+    renderer.apply_changes(moved_node_ids={node_id})
 
 
 def delete_node(renderer, node_id):
@@ -140,7 +140,7 @@ def test_layers_grow_with_nodes_moved_outside(renderer):
 def test_reset_forgets_data(renderer):
     renderer.reset()
 
-    renderer.update_node_positions({1})  # must not fail without data
+    renderer.apply_changes(moved_node_ids={1})  # must not fail without data
 
     assert renderer.autodrive_data is None
     assert renderer.layers == []

@@ -12,11 +12,6 @@ class InspectorDock(QDockWidget):
 
         self.setObjectName("inspector_dock")
         self.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
-        self.setFeatures(
-            QDockWidget.DockWidgetClosable
-            | QDockWidget.DockWidgetMovable
-            | QDockWidget.DockWidgetFloatable
-        )
 
         self.node_info_value = QLabel()
         self.node_info_value.setWordWrap(True)

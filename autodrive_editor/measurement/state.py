@@ -31,10 +31,6 @@ class MeasurementState:
         return self.is_active and self.start_point is not None and self.end_point is not None
 
     @property
-    def is_awaiting_start_point(self) -> bool:
-        return self.is_active and self.start_point is None
-
-    @property
     def is_awaiting_end_point(self) -> bool:
         return self.is_active and self.start_point is not None and self.end_point is None
 

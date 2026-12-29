@@ -5,7 +5,6 @@ from dataclasses import dataclass
 
 from PIL import Image
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -19,6 +18,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from autodrive_editor.file_io.background_image import pixmap_of
 from autodrive_editor.i18n import tr
 
 PICTURE_SIZE = 64
@@ -108,13 +108,7 @@ def _picture_label(picture: Image.Image | None) -> QLabel:
     if picture is not None:
         thumbnail = picture.copy()
         thumbnail.thumbnail((PICTURE_SIZE, PICTURE_SIZE))
-        image = QImage(
-            thumbnail.tobytes("raw", "RGBA"),
-            thumbnail.width,
-            thumbnail.height,
-            QImage.Format_RGBA8888,
-        ).copy()
-        label.setPixmap(QPixmap.fromImage(image))
+        label.setPixmap(pixmap_of(thumbnail))
 
     return label
 

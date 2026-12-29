@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, QPoint, QPointF, Signal
-from PySide6.QtWidgets import QGraphicsScene
+from PySide6.QtCore import QLineF, QObject, QPoint, QPointF, Signal
+from PySide6.QtWidgets import QGraphicsItem, QGraphicsScene
 
 from autodrive_editor.i18n import tr
 from autodrive_editor.measurement.calculations import calculate_horizontal_alignment_rotation
@@ -9,11 +9,16 @@ from autodrive_editor.measurement.mode import MeasurementMode
 from autodrive_editor.measurement.point import MeasurementPoint
 from autodrive_editor.measurement.state import MeasurementState
 from autodrive_editor.model.autodrive_data import NodeData
-from autodrive_editor.rendering.items.measurement_handle_item import MeasurementHandleItem
-from autodrive_editor.rendering.items.measurement_line_item import MeasurementLineItem
-from autodrive_editor.rendering.items.measurement_result_item import MeasurementResultItem
+from autodrive_editor.rendering.items.measurement_items import (
+    END_COLOR,
+    START_COLOR,
+    MeasurementHandleItem,
+    MeasurementLineItem,
+    MeasurementResultItem,
+)
 from autodrive_editor.ui.map_view.map_view import MapView
 from autodrive_editor.ui.map_view.zoom_controller import ViewZoomController
+from autodrive_editor.ui.tools.preview_items import is_alive_in_scene
 
 
 class MeasurementCoordinator(QObject):
@@ -49,7 +54,7 @@ class MeasurementCoordinator(QObject):
         self._drag_origin = QPointF()
         self._drag_offset = QPointF()
 
-        self._items = None
+        self._items: tuple[QGraphicsItem, ...] = ()
         self._update_scene_items()
 
     @property
@@ -81,7 +86,7 @@ class MeasurementCoordinator(QObject):
         self._update_scene_items()
         self.status_changed.emit(status)
 
-    def handle_press(self, view_position: QPoint, modifiers):
+    def handle_press(self, view_position: QPoint):
         if not self.state.is_active:
             return
 
@@ -96,7 +101,7 @@ class MeasurementCoordinator(QObject):
         self._drag_origin = QPointF(point.position)
         self._drag_offset = point.position - scene_position
 
-    def handle_move(self, view_position: QPoint, modifiers):
+    def handle_move(self, view_position: QPoint):
         if not self.state.is_active:
             return
 
@@ -110,12 +115,12 @@ class MeasurementCoordinator(QObject):
             self.state.set_preview_position(self._snapped_point(view_position).position)
             self._update_scene_items()
 
-    def handle_release(self, view_position: QPoint, modifiers):
+    def handle_release(self, view_position: QPoint):
         if not self.state.is_active:
             return
 
         if self.is_point_dragging:
-            self.handle_move(view_position, modifiers)
+            self.handle_move(view_position)
             self._drag_index = None
             self.status_changed.emit(tr("Measuring point moved"))
             return
@@ -190,17 +195,10 @@ class MeasurementCoordinator(QObject):
         )
 
     def remove_scene_items(self):
-        """Takes the items out of the scene before the scene is cleared."""
+        """Call before the scene is cleared; restore_scene_items brings the measurement back."""
 
         if self.is_point_dragging:
             self._cancel_drag()
-
-        if self._items is not None:
-            for item in self._items:
-                if item.scene() is self.scene:
-                    self.scene.removeItem(item)
-
-        self._items = None
 
     def restore_scene_items(self):
         if self.state.is_active:
@@ -240,13 +238,11 @@ class MeasurementCoordinator(QObject):
     def _ensure_scene_items(self):
         """Creates the items again after the scene was cleared."""
 
-        if self._items is not None and all(item.scene() is self.scene for item in self._items):
+        if self._items and all(is_alive_in_scene(item, self.scene) for item in self._items):
             return
 
-        self.remove_scene_items()
-
-        self._start_handle = MeasurementHandleItem(point_index=0, label="A", movable=True)
-        self._end_handle = MeasurementHandleItem(point_index=1, label="B", movable=True)
+        self._start_handle = MeasurementHandleItem("A", START_COLOR)
+        self._end_handle = MeasurementHandleItem("B", END_COLOR)
         self._line_item = MeasurementLineItem()
         self._result_item = MeasurementResultItem()
         self._items = (self._line_item, self._start_handle, self._end_handle, self._result_item)
@@ -258,37 +254,23 @@ class MeasurementCoordinator(QObject):
         self._ensure_scene_items()
 
         start_point = self.state.start_point
-        end_point = self.state.end_point
+        start_position = start_point.position if start_point else None
         end_position = self.state.display_end_position
 
-        self._update_handle(
-            self._start_handle, start_point.position if start_point else None, start_point
-        )
-        self._update_handle(self._end_handle, end_position, end_point)
+        self._start_handle.show_at(start_position)
+        self._end_handle.show_at(end_position)
+
+        shown = start_position is not None and end_position is not None
+        self._line_item.setVisible(shown)
+
+        if shown:
+            self._line_item.setLine(QLineF(start_position, end_position))
 
         result = self.state.calculate_result(include_preview=True)
 
-        if start_point is None or end_position is None:
-            self._line_item.clear()
-        else:
-            self._line_item.set_points(
-                start_position=start_point.position, end_position=end_position
-            )
-
         if result is None:
-            self._result_item.clear()
+            self._result_item.setVisible(False)
         else:
-            self._result_item.set_text(result.display_text)
-            self._result_item.setPos((start_point.position + end_position) / 2.0)
+            self._result_item.show_text(result.display_text, (start_position + end_position) / 2.0)
 
         self.alignment_available_changed.emit(self.state.is_complete)
-
-    @staticmethod
-    def _update_handle(handle, position: QPointF | None, point: MeasurementPoint | None):
-        """Shows the handle at the position; only set free points look movable."""
-
-        handle.setVisible(position is not None)
-
-        if position is not None:
-            handle.set_scene_position(position)
-            handle.set_movable(point is not None and point.is_free_point)

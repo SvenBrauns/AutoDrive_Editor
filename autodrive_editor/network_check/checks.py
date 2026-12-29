@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
-from autodrive_editor.terrain.heightmap_transform import HeightmapTransform
+from autodrive_editor.terrain.heightmap import BASE_MAP_SIZE
 from autodrive_editor.terrain.terrain_follower import TerrainHeightProvider
 
 # The kinds of checks.
@@ -167,7 +167,7 @@ def find_overlapping_nodes(autodrive_data: AutoDriveData, tolerance: float) -> l
 
 
 def find_nodes_outside_map(autodrive_data: AutoDriveData, map_scale: int) -> list[int]:
-    half_size = HeightmapTransform.calculate_world_size(map_scale) / 2
+    half_size = BASE_MAP_SIZE * map_scale / 2
 
     return sorted(
         node.node_id

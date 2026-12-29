@@ -29,7 +29,7 @@ def test_node_anchored_point_is_not_grabbed(measuring):
     click(measuring, view_pos(measuring, *FREE))
 
     coordinator = measuring.measurement_coordinator
-    coordinator.handle_press(view_pos(measuring, 0, 0), None)
+    coordinator.handle_press(view_pos(measuring, 0, 0))
 
     assert not coordinator.is_point_dragging
 

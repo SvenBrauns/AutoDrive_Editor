@@ -22,7 +22,6 @@ def test_new_state_is_inactive():
     state = MeasurementState()
 
     assert not state.is_active
-    assert not state.is_awaiting_start_point
 
 
 def test_activate_rejects_inactive_mode():
@@ -36,8 +35,6 @@ def test_setting_points_requires_active_mode():
 
 
 def test_point_workflow(distance_state):
-    assert distance_state.is_awaiting_start_point
-
     distance_state.set_start_point(free(0, 0))
     assert distance_state.is_awaiting_end_point
 

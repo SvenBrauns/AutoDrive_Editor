@@ -76,4 +76,3 @@ def test_building_types_are_remembered(game):
     assert game.settings.hidden_building_types == {"$moddir$FS25_Shed/shed.xml"}
     assert game.settings.building_groups == {"$moddir$FS25_Shed/shed.xml": BuildingGroup.STATIONS}
     assert game.scene_renderer.shown_shed_areas == []
-    assert game.scene_renderer.group_of("$moddir$FS25_Shed/shed.xml") == BuildingGroup.STATIONS

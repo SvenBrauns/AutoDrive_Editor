@@ -2,7 +2,17 @@
 
 import math
 
-from PySide6.QtGui import QPainter
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPainter, QPen
+
+
+def cosmetic_pen(color: QColor, width_px: float, style: Qt.PenStyle = Qt.SolidLine) -> QPen:
+    """A pen of the same width on screen at every zoom level."""
+
+    pen = QPen(color, width_px, style)
+    pen.setCosmetic(True)
+
+    return pen
 
 
 def view_scale(painter: QPainter) -> float:

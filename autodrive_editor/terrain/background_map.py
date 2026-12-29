@@ -1,16 +1,15 @@
 from enum import StrEnum
 
-from PySide6.QtCore import QPointF
+from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QTransform
 from PySide6.QtWidgets import QGraphicsPixmapItem, QGraphicsScene
 
-from autodrive_editor.file_io.background_image import load_background_pixmap
+from autodrive_editor.file_io.background_image import MAP_IMAGE_SIZE, load_background_pixmap
 from autodrive_editor.file_io.ground_map import Field
 from autodrive_editor.i18n import tr
 from autodrive_editor.rendering.items.field_outline_item import FieldOutlineItem
 from autodrive_editor.rendering.items.game_picture_item import GamePictureItem
 from autodrive_editor.rendering.items.map_grid_item import MapGridItem
-from autodrive_editor.terrain.background_transform import BackgroundTransform
 from autodrive_editor.terrain.game_picture import GamePicture
 
 
@@ -109,11 +108,8 @@ class BackgroundMap:
         return self.background == Background.PICTURE and self.picture is not None
 
     def restore(self):
-        """
-        Fügt den Hintergrund nach scene.clear() erneut ein.
+        """Adds the background again after the scene was cleared."""
 
-        Der gespeicherte Dateipfad bleibt erhalten.
-        """
         if not self.file_path:
             return False
 
@@ -137,34 +133,18 @@ class BackgroundMap:
         self.map_scale = map_scale
 
         self._apply_transform()
-        self._update_grid_rect()
 
     def remove_from_scene(self, preserve_file_path=True):
-        if self.grid_item is not None:
-            if self.grid_item.scene() is self.scene:
-                self.scene.removeItem(self.grid_item)
-
-            self.grid_item = None
-
-        if self.background_item is not None:
-            if self.background_item.scene() is self.scene:
-                self.scene.removeItem(self.background_item)
-
-            self.background_item = None
-
-        if self.field_item is not None:
-            if self.field_item.scene() is self.scene:
-                self.scene.removeItem(self.field_item)
-
-            self.field_item = None
-
         if self.picture_item is not None:
             self.picture_item.close()
 
-            if self.picture_item.scene() is self.scene:
-                self.scene.removeItem(self.picture_item)
+        for name in ("grid_item", "background_item", "field_item", "picture_item"):
+            item = getattr(self, name)
 
-            self.picture_item = None
+            if item is not None and item.scene() is self.scene:
+                self.scene.removeItem(item)
+
+            setattr(self, name, None)
 
         if not preserve_file_path:
             self.file_path = None
@@ -179,9 +159,7 @@ class BackgroundMap:
         self.remove_from_scene(preserve_file_path=True)
 
         self.background_item = QGraphicsPixmapItem(pixmap)
-
         self.background_item.setZValue(-1000)
-
         self.scene.addItem(self.background_item)
 
         if self.showing_ground() and self.fields:
@@ -192,37 +170,30 @@ class BackgroundMap:
             self.picture_item = GamePictureItem(self.picture)
             self.scene.addItem(self.picture_item)
 
+        self.grid_item = MapGridItem(QRectF(), self.grid_spacing, self.grid_rotation)
+        self.grid_item.setVisible(self.grid_visible)
+        self.scene.addItem(self.grid_item)
+
         self._apply_transform()
-        self._create_grid_item()
 
     def _apply_transform(self):
+        """Scales the image to the map size, its middle at 0, 0; the grid covers it."""
+
         if self.background_item is None:
             return
 
         pixmap = self.background_item.pixmap()
+        metres_per_pixel = self.map_scale * MAP_IMAGE_SIZE / pixmap.width()
 
-        if pixmap.isNull():
-            return
-
-        background_scale = BackgroundTransform.calculate_background_scale(
-            self.map_scale, pixmap.width()
+        self.background_item.setScale(metres_per_pixel)
+        self.background_item.setPos(
+            -pixmap.width() / 2 * metres_per_pixel, -pixmap.height() / 2 * metres_per_pixel
         )
-
-        position_x, position_z = BackgroundTransform.calculate_background_position(
-            pixmap.width(), pixmap.height(), background_scale
-        )
-
-        self.background_item.setScale(background_scale)
-
-        self.background_item.setPos(position_x, position_z)
-
-        self._update_grid_rect()
+        self.grid_item.set_grid_rect(self.background_item.sceneBoundingRect())
 
     def set_grid_visible(self, visible: bool):
         self.grid_visible = bool(visible)
-
-        if self.grid_item is not None:
-            self.grid_item.setVisible(self.grid_visible)
+        self._update_grid()
 
     def set_grid_spacing(self, spacing: float):
         spacing = float(spacing)
@@ -231,15 +202,11 @@ class BackgroundMap:
             raise ValueError(tr("The grid spacing must be greater than 0."))
 
         self.grid_spacing = spacing
-
-        if self.grid_item is not None:
-            self.grid_item.set_spacing(spacing)
+        self._update_grid()
 
     def set_grid_rotation(self, rotation_angle: float):
         self.grid_rotation = float(rotation_angle) % 360.0
-
-        if self.grid_item is not None:
-            self.grid_item.set_rotation_angle(self.grid_rotation)
+        self._update_grid()
 
     def set_grid_snap_enabled(self, enabled: bool):
         self.grid_snap_enabled = bool(enabled)
@@ -258,46 +225,12 @@ class BackgroundMap:
         self.grid_spacing = 10.0
         self.grid_rotation = 0.0
 
-        if self.grid_item is None:
-            self._create_grid_item()
-            return
+        self._update_grid()
 
-        self.grid_item.set_spacing(self.grid_spacing)
-
-        self.grid_item.set_rotation_angle(self.grid_rotation)
-
-        self.grid_item.setVisible(self.grid_visible)
-
-    def _create_grid_item(self):
-        if self.background_item is None:
-            return
-
+    def _update_grid(self):
         if self.grid_item is not None:
-            if self.grid_item.scene() is self.scene:
-                self.scene.removeItem(self.grid_item)
-
-            self.grid_item = None
-
-        grid_rect = self.background_item.sceneBoundingRect()
-
-        if grid_rect.isEmpty():
-            return
-
-        self.grid_item = MapGridItem(
-            grid_rect=grid_rect, spacing=self.grid_spacing, rotation_angle=self.grid_rotation
-        )
-
-        self.grid_item.setVisible(self.grid_visible)
-
-        self.scene.addItem(self.grid_item)
-
-    def _update_grid_rect(self):
-        if self.background_item is None or self.grid_item is None:
-            return
-
-        grid_rect = self.background_item.sceneBoundingRect()
-
-        self.grid_item.set_grid_rect(grid_rect)
+            self.grid_item.set_grid(self.grid_spacing, self.grid_rotation)
+            self.grid_item.setVisible(self.grid_visible)
 
 
 def snap_to_grid(x: float, z: float, spacing: float, rotation_angle: float) -> tuple[float, float]:

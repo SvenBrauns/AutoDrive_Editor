@@ -30,6 +30,7 @@ def lasso_items(window):
         for item in window.scene.items()
         if isinstance(item, QGraphicsPathItem)
         and item.zValue() == AreaSelectionController.LASSO_Z_VALUE
+        and item.isVisible()
     ]
 
 

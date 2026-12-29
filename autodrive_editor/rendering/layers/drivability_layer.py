@@ -55,6 +55,9 @@ class DrivabilityLayerItem(MapLayerItem):
     """The game's drivability map of the savegame, drawn over the background map, below the
     network. Only the visible part is copied to an image when painting."""
 
+    # The map may be larger than the network.
+    COVERS_NETWORK = False
+
     def __init__(self, display_style: DisplayStyle):
         super().__init__(display_style, display_style.drivability_z)
 
@@ -63,16 +66,12 @@ class DrivabilityLayerItem(MapLayerItem):
         self._images: dict[int, tuple[QImage, bytes]] = {}
 
     def set_costmap(self, costmap: NavigationCostmap | None):
-        self.prepareGeometryChange()
-
         self.costmap = costmap
         self._images = {}
-        self.bounds = QRectF()
+        width, height = (costmap.width, costmap.height) if costmap is not None else (0, 0)
+        self.set_bounds(QRectF(-width / 2, -height / 2, width, height), 0)
 
         if costmap is not None:
-            width, height = costmap.width, costmap.height
-            self.bounds = QRectF(-width / 2, -height / 2, width, height)
-
             for _, step in LEVELS:
                 cells = costmap.cells
 
@@ -86,9 +85,6 @@ class DrivabilityLayerItem(MapLayerItem):
                 self._images[step] = (image, cells)
 
         self.update()
-
-    def set_network_bounds(self, network_bounds: QRectF):
-        """The layer covers the whole map, which may be larger than the network."""
 
     def paint(self, painter: QPainter, option, widget=None):
         scale = view_scale(painter)

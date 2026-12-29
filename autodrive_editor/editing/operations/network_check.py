@@ -8,7 +8,7 @@ from autodrive_editor.editing.edit_context import EditContext, EditOperation
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import AutoDriveData
 from autodrive_editor.network_check.checks import invalid_references
-from autodrive_editor.terrain.heightmap_transform import HeightmapTransform
+from autodrive_editor.terrain.heightmap import BASE_MAP_SIZE
 
 
 def choose_kept_node(autodrive_data: AutoDriveData, node_ids) -> int | None:
@@ -26,7 +26,7 @@ def choose_kept_node(autodrive_data: AutoDriveData, node_ids) -> int | None:
 def position_on_map(x: float, z: float, map_scale: int, margin: float) -> tuple[float, float]:
     """The nearest position at least margin inside the map border."""
 
-    limit = HeightmapTransform.calculate_world_size(map_scale) / 2 - margin
+    limit = BASE_MAP_SIZE * map_scale / 2 - margin
 
     return max(-limit, min(x, limit)), max(-limit, min(z, limit))
 

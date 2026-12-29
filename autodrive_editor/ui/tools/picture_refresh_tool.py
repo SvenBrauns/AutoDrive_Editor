@@ -38,9 +38,9 @@ class PictureRefreshTool(AreaDragTool):
         self.item: PictureGridItem | None = None
         self.hovered = ""
         self._area.area_preview_requested.connect(
-            lambda path, modifiers: self.item.set_marked(self._area_result(path, modifiers))
+            lambda path, modifiers: self._show_marked(self._area_result(path, modifiers))
         )
-        self._area.area_preview_cleared.connect(lambda: self.item.set_marked(self.marked))
+        self._area.area_preview_cleared.connect(lambda: self._show_marked(self.marked))
 
     def activate(self):
         self.item = PictureGridItem(self.picture.grid)
@@ -49,8 +49,7 @@ class PictureRefreshTool(AreaDragTool):
 
     def deactivate(self):
         self._pan.reset()
-        self._area_pressed = False
-        self._area.cancel(emit_preview_cleared=False)
+        self._cancel_area()
 
         if is_alive_in_scene(self.item, self.view.scene()):
             self.view.scene().removeItem(self.item)
@@ -144,7 +143,11 @@ class PictureRefreshTool(AreaDragTool):
     def area_selected(self, path: QPainterPath, modifiers):
         self._set_marked(self._area_result(path, modifiers))
 
+    def _show_marked(self, marked: set[tuple[int, int]]):
+        if is_alive_in_scene(self.item, self.view.scene()):
+            self.item.set_marked(marked)
+
     def _set_marked(self, marked: set[tuple[int, int]]):
         self.marked = marked
-        self.item.set_marked(marked)
+        self._show_marked(marked)
         self.show_status(self.status_hint())

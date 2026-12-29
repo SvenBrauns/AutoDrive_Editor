@@ -24,23 +24,6 @@ class HeightmapData:
     heightmap_format: HeightmapFormat
     width: int
     height: int
-    image_mode: str
-    bands: tuple[str, ...]
-    extrema: tuple
-
-    @property
-    def size(self) -> tuple[int, int]:
-        return self.width, self.height
-
-    @property
-    def format_description(self) -> str:
-        descriptions = {
-            HeightmapFormat.GRAYSCALE_8: tr("8-bit grayscale"),
-            HeightmapFormat.GRAYSCALE_16: tr("16-bit grayscale"),
-            HeightmapFormat.RGB_ENCODED_8: tr("8-bit RGB encoded"),
-        }
-
-        return descriptions[self.heightmap_format]
 
 
 def load_heightmap(file_path) -> HeightmapData:
@@ -64,8 +47,8 @@ def load_heightmap(file_path) -> HeightmapData:
     except Exception as ex:
         raise ValueError(tr("The heightmap could not be opened: {error}", error=ex)) from ex
 
-    if image.width <= 0 or image.height <= 0:
-        raise ValueError(tr("The heightmap has an invalid image size."))
+    if image.width < 2 or image.height < 2:
+        raise ValueError(tr("The heightmap must be at least 2 × 2 pixels."))
 
     heightmap_format = _detect_heightmap_format(image)
 
@@ -75,9 +58,6 @@ def load_heightmap(file_path) -> HeightmapData:
         heightmap_format=heightmap_format,
         width=image.width,
         height=image.height,
-        image_mode=image.mode,
-        bands=image.getbands(),
-        extrema=image.getextrema(),
     )
 
 

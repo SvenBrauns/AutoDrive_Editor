@@ -46,7 +46,7 @@ def test_add_extends_selection(manager):
 def test_toggle_adds_and_makes_primary(manager):
     manager.replace([1])
 
-    manager.toggle(5)
+    manager.toggle([5], primary_node_id=5)
 
     assert manager.selected_node_ids == {1, 5}
     assert manager.primary_node_id == 5
@@ -55,7 +55,7 @@ def test_toggle_adds_and_makes_primary(manager):
 def test_toggle_off_primary_picks_lowest_remaining(manager):
     manager.replace([2, 4, 6], primary_node_id=4)
 
-    manager.toggle(4)
+    manager.toggle([4], primary_node_id=4)
 
     assert manager.selected_node_ids == {2, 6}
     assert manager.primary_node_id == 2
@@ -64,7 +64,7 @@ def test_toggle_off_primary_picks_lowest_remaining(manager):
 def test_toggle_off_last_node_clears_primary(manager):
     manager.replace([1])
 
-    manager.toggle(1)
+    manager.toggle([1], primary_node_id=1)
 
     assert manager.selected_node_ids == set()
     assert manager.primary_node_id is None
@@ -73,7 +73,7 @@ def test_toggle_off_last_node_clears_primary(manager):
 def test_toggle_many_flips_each_node(manager):
     manager.replace([1, 2, 3], primary_node_id=1)
 
-    manager.toggle_many([2, 3, 4])
+    manager.toggle([2, 3, 4])
 
     assert manager.selected_node_ids == {1, 4}
     assert manager.primary_node_id == 1
@@ -82,7 +82,7 @@ def test_toggle_many_flips_each_node(manager):
 def test_toggle_many_keeps_requested_primary_if_selected(manager):
     manager.replace([1])
 
-    manager.toggle_many([5, 6], primary_node_id=6)
+    manager.toggle([5, 6], primary_node_id=6)
 
     assert manager.primary_node_id == 6
 
@@ -90,7 +90,7 @@ def test_toggle_many_keeps_requested_primary_if_selected(manager):
 def test_toggle_many_replaces_removed_primary(manager):
     manager.replace([1, 2, 3], primary_node_id=1)
 
-    manager.toggle_many([1])
+    manager.toggle([1])
 
     assert manager.primary_node_id == 2
 

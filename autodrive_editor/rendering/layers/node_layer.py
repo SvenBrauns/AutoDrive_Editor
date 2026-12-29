@@ -1,10 +1,10 @@
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPolygonF
 
 from autodrive_editor.rendering.display_style import DisplayStyle
 from autodrive_editor.rendering.layers.map_layer_item import MapLayerItem
 from autodrive_editor.rendering.layers.network_tiles import NetworkTiles
-from autodrive_editor.rendering.screen_size import fade_in, view_scale
+from autodrive_editor.rendering.screen_size import cosmetic_pen, fade_in, view_scale
 
 NODE_BORDER_COLOR = QColor(0, 0, 0)
 MAX_BORDER_PX = 2.0
@@ -29,8 +29,7 @@ def node_opacity(display_style: DisplayStyle, scale: float) -> float:
 def draw_points(painter: QPainter, polygons, color: QColor, diameter_px: float):
     """Round dots of the given screen diameter, one Qt call per polygon."""
 
-    pen = QPen(color, diameter_px)
-    pen.setCosmetic(True)
+    pen = cosmetic_pen(color, diameter_px)
     pen.setCapStyle(Qt.RoundCap)
     painter.setPen(pen)
 

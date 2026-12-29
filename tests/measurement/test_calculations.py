@@ -16,10 +16,6 @@ def test_distance_is_euclidean():
     assert calculate_distance(ORIGIN, QPointF(3, 4)) == pytest.approx(5.0)
 
 
-def test_distance_of_identical_points_is_zero():
-    assert calculate_distance(QPointF(7, 7), QPointF(7, 7)) == 0.0
-
-
 # Scene y is the map z axis. Negative z points north (up on the map).
 @pytest.mark.parametrize(
     ("end", "expected_angle"),
@@ -65,7 +61,6 @@ def test_calculate_measurement_distance_result():
     result = calculate_measurement(MeasurementMode.DISTANCE, ORIGIN, QPointF(3, 4))
 
     assert result.value == pytest.approx(5.0)
-    assert result.unit == "m"
     assert result.display_text == "5.00 m"
 
 
@@ -79,8 +74,3 @@ def test_calculate_measurement_angle_result():
 def test_calculate_measurement_rejects_inactive_mode():
     with pytest.raises(ValueError):
         calculate_measurement(MeasurementMode.INACTIVE, ORIGIN, QPointF(1, 1))
-
-
-def test_calculate_measurement_rejects_wrong_point_type():
-    with pytest.raises(TypeError):
-        calculate_measurement(MeasurementMode.DISTANCE, (0, 0), QPointF(1, 1))

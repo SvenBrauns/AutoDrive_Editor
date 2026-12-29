@@ -1,11 +1,11 @@
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPolygonF
 
 from autodrive_editor.model.connections import ConnectionType
 from autodrive_editor.rendering.display_style import DisplayStyle
 from autodrive_editor.rendering.layers.map_layer_item import MapLayerItem
 from autodrive_editor.rendering.layers.network_tiles import NetworkTiles
-from autodrive_editor.rendering.screen_size import screen_size, view_scale
+from autodrive_editor.rendering.screen_size import cosmetic_pen, screen_size, view_scale
 
 # An arrow takes at most this share of its connection's length on screen.
 ARROW_SHARE = 1 / 3
@@ -65,8 +65,7 @@ class ConnectionLayerItem(MapLayerItem):
         )
 
         for connection_type, color in colors.items():
-            pen = QPen(color, width_px)
-            pen.setCosmetic(True)
+            pen = cosmetic_pen(color, width_px)
             # Round caps make Qt stroke every segment slowly; nodes cover the joints anyway.
             pen.setCapStyle(Qt.FlatCap)
             painter.setPen(pen)
