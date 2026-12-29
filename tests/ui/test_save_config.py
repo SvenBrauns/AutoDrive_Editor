@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QMessageBox
 from autodrive_editor.editing.commands.delete_nodes import DeleteNodesCommand
 from autodrive_editor.editing.commands.markers import DeleteMarkerCommand
 from autodrive_editor.editing.commands.replace_network import ReplaceNetworkCommand
+from autodrive_editor.file_io import autodrive_xml_writer
 from autodrive_editor.file_io.autodrive_xml import AutoDriveXmlReader
 from autodrive_editor.file_io.routes_index import read_routes_index
 from autodrive_editor.model.autodrive_data import AutoDriveData, MarkerData, NodeData
@@ -252,6 +253,21 @@ def test_autosave_only_writes_unsaved_changes(route_window):
 
     route_window.files.save_xml()
     assert store.read() is None
+
+
+def test_a_failed_autosave_keeps_the_previous_one(route_window, monkeypatch):
+    store = route_window.files.autosave_store
+    delete_node(route_window, 2)
+    route_window.files.autosave()
+
+    def fail(*args):
+        raise PermissionError
+
+    monkeypatch.setattr(autodrive_xml_writer.os, "replace", fail)
+    delete_node(route_window, 3)
+    route_window.files.autosave()
+
+    assert len(AutoDriveXmlReader.load(store.xml_path)) == 2
 
 
 def test_discarding_changes_drops_the_autosave(route_window):

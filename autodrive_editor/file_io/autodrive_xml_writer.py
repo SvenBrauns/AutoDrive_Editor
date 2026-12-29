@@ -27,11 +27,12 @@ NEW_CONFIG_VERSION = "3.0.1.4"
 DECIMALS = {ConfigFormat.ROUTE_EXPORT: 2, ConfigFormat.SAVEGAME: 3}
 
 
-def save_config(data: AutoDriveData, source: ConfigSource):
-    """Writes the data into source.path in the format it was loaded from. A savegame config
-    that does not exist yet is created."""
+def save_config(data: AutoDriveData, source: ConfigSource, target: Path | None = None):
+    """Writes the data in the format it was loaded from into source.path, or into target with
+    everything else in the source file kept. A savegame config that does not exist yet is
+    created."""
 
-    is_new = not source.path.is_file()
+    is_new = source.format == ConfigFormat.SAVEGAME and not source.path.is_file()
     root = (
         _new_savegame_config(source.map_name or "") if is_new else ET.parse(source.path).getroot()
     )
@@ -48,7 +49,7 @@ def save_config(data: AutoDriveData, source: ConfigSource):
     if is_new:
         ET.indent(root, space="    ")
 
-    write_xml(source.path, root)
+    write_xml(target or source.path, root)
 
 
 def _new_savegame_config(map_name: str) -> ET.Element:

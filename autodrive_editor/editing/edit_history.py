@@ -1,3 +1,4 @@
+import shiboken6
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QUndoCommand, QUndoGroup, QUndoStack
 
@@ -52,9 +53,12 @@ class EditHistory(QObject):
 
         # QUndoStack emits signals from its destructor. Silence it once
         # teardown starts, so they don't reach already deleted receivers.
+        # Garbage collection may delete the stack before the history.
         undo_stack = self.undo_stack
 
-        self.destroyed.connect(lambda: undo_stack.blockSignals(True))
+        self.destroyed.connect(
+            lambda: undo_stack.blockSignals(True) if shiboken6.isValid(undo_stack) else None
+        )
 
     @property
     def history_locked(self) -> bool:
