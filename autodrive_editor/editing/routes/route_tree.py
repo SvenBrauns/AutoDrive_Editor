@@ -13,12 +13,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from itertools import pairwise
 
+from autodrive_editor.editing.geometry import distance_to_segment
 from autodrive_editor.editing.routes.route_finder import (
     Point,
     Route,
     RouteFinder,
     RouteRequest,
-    _distance_to_segment,
 )
 from autodrive_editor.editing.routes.route_nodes import (
     SNAP_ALIGNMENT,
@@ -186,7 +186,7 @@ def runs_beside(route: Route, other: Route) -> bool:
 
         middle = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
         distance, c, d = min(
-            ((_distance_to_segment(middle, c, d), c, d) for c, d in segments), default=(None,) * 3
+            ((distance_to_segment(middle, c, d), c, d) for c, d in segments), default=(None,) * 3
         )
 
         if distance is None or not SNAP_DISTANCE < distance <= NEAR_DISTANCE:

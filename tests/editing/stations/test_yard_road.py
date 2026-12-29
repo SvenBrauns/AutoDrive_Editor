@@ -3,7 +3,8 @@ from itertools import pairwise
 
 import pytest
 
-from autodrive_editor.editing.stations.yard_road import length, road_points, yard_road
+from autodrive_editor.editing.geometry import line_length
+from autodrive_editor.editing.stations.yard_road import road_points, yard_road
 
 
 def test_through_road_runs_from_first_to_last_corner_with_rounded_corner():
@@ -12,7 +13,7 @@ def test_through_road_runs_from_first_to_last_corner_with_rounded_corner():
     assert not road.loop and road.stem == []
     assert road.road[0] == pytest.approx((0, 0)) and road.road[-1] == pytest.approx((50, 50))
     # The arc cuts the corner: shorter than the corner path by 2r - r·π/2.
-    assert length(road.road) == pytest.approx(100 - 12 + 3 * math.pi, abs=0.01)
+    assert line_length(road.road) == pytest.approx(100 - 12 + 3 * math.pi, abs=0.01)
 
 
 def test_loop_has_two_way_stem_and_ring_in_click_order():
@@ -51,7 +52,7 @@ def test_road_points_have_a_node_at_each_fixed_distance():
 
 def test_fixed_distances_close_together_or_to_an_end_share_a_node():
     road = yard_road([(0, 0), (50, 0), (50, 50)], radius=6.0).road
-    points = road_points(road, 12.0, [0.3, 20.0, 20.25, 20.6, length(road) - 0.4])
+    points = road_points(road, 12.0, [0.3, 20.0, 20.25, 20.6, line_length(road) - 0.4])
 
     gaps = [math.dist(a, b) for a, b in pairwise(points)]
     assert min(gaps) >= 0.5

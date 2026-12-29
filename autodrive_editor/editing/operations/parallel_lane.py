@@ -115,7 +115,7 @@ class ParallelLaneOperation(EditOperation):
             self.status_changed.emit(tr("Select the nodes of one or more roads first"))
             return False
 
-        next_id = max(autodrive_data.nodes, default=0) + 1
+        next_id = autodrive_data.next_node_id
         new_nodes, connections = [], []
 
         for chain, lane in lanes:

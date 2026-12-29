@@ -9,7 +9,8 @@ import math
 from dataclasses import dataclass
 from itertools import pairwise
 
-from autodrive_editor.editing.path_shapes import Point, spaced_points
+from autodrive_editor.editing.geometry import Point, nearest_on_line
+from autodrive_editor.editing.path_shapes import spaced_points
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import REGULAR_FLAG, AutoDriveData
 from autodrive_editor.model.connections import ConnectionState, read_connection_state
@@ -156,17 +157,13 @@ def offset_polyline(points: list[Point], distance: float) -> list[Point]:
 def signed_distance(points: list[Point], x: float, z: float) -> float:
     """Distance of (x, z) from the polyline, positive when the point lies to its right."""
 
-    best, best_side = math.inf, 1.0
+    points = list(points)
+    distance, index, _ = nearest_on_line((x, z), points)
+    (x0, z0), (x1, z1) = points[index : index + 2]
+    # Right of the direction is where the normal (-dz, dx) points.
+    side = (x - x0) * -(z1 - z0) + (z - z0) * (x1 - x0)
 
-    for (x0, z0), (x1, z1) in pairwise(points):
-        _, distance = _closest_on_segment((x0, z0), (x1, z1), (x, z))
-
-        if distance < best:
-            # Right of the direction is where the normal (-dz, dx) points.
-            side = (x - x0) * -(z1 - z0) + (z - z0) * (x1 - x0)
-            best, best_side = distance, 1.0 if side >= 0 else -1.0
-
-    return best * best_side
+    return distance if side >= 0 else -distance
 
 
 def parallel_lane(
@@ -197,30 +194,10 @@ def parallel_lane(
 def _height_beside(nodes, x: float, z: float) -> float:
     """Height of the chain at the point closest to (x, z)."""
 
-    best, height = math.inf, nodes[0].y
+    _, index, share = nearest_on_line((x, z), [(node.x, node.z) for node in nodes])
+    a, b = nodes[index : index + 2]
 
-    for a, b in pairwise(nodes):
-        t, distance = _closest_on_segment((a.x, a.z), (b.x, b.z), (x, z))
-
-        if distance < best:
-            best, height = distance, a.y + t * (b.y - a.y)
-
-    return height
-
-
-def _closest_on_segment(a: Point, b: Point, point: Point) -> tuple[float, float]:
-    """Fraction along a–b of the point closest to point, and the distance to it."""
-
-    dx, dz = b[0] - a[0], b[1] - a[1]
-    length_squared = dx * dx + dz * dz
-    t = (
-        0.0
-        if length_squared == 0
-        else ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / length_squared
-    )
-    t = min(max(t, 0.0), 1.0)
-
-    return t, math.dist(point, (a[0] + t * dx, a[1] + t * dz))
+    return a.y + share * (b.y - a.y)
 
 
 def _moved(point: Point, direction: Point, distance: float) -> Point:

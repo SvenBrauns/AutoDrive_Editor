@@ -103,6 +103,43 @@ def lerp(a: Point3, b: Point3, t: float) -> Point3:
     return tuple(a[k] + (b[k] - a[k]) * t for k in range(3))
 
 
+def heading_to(a: Point3, b: Point3) -> float:
+    return math.atan2(b[2] - a[2], b[0] - a[0])
+
+
+def close_by(a: Point3, b: Point3, reach: float) -> bool:
+    """Within reach on the map and not on another level (a bridge)."""
+    return flat_distance(a, b) <= reach and abs(a[1] - b[1]) <= SAME_LEVEL
+
+
+def share_along(p: Point3, a: Point3, b: Point3) -> float:
+    """Where on segment a-b p is nearest on the map, from 0 at a to 1 at b."""
+    dx, dz = b[0] - a[0], b[2] - a[2]
+    squared = dx * dx + dz * dz
+    if squared == 0:
+        return 0.0
+    return min(max(((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / squared, 0.0), 1.0)
+
+
+def distance_to_line(p: Point3, line) -> float:
+    """From p to the nearest point of the line, on the map."""
+    return min(flat_distance(p, lerp(a, b, share_along(p, a, b))) for a, b in pairwise(line))
+
+
+def point_at(points, distance: float) -> tuple[Point3, float]:
+    """The point that far along the line and the heading there."""
+    heading = 0.0
+    for a, b in pairwise(points):
+        size = flat_distance(a, b)
+        if size == 0:
+            continue
+        heading = heading_to(a, b)
+        if distance <= size:
+            return lerp(a, b, distance / size), heading
+        distance -= size
+    return points[-1], heading
+
+
 def length(points) -> float:
     return sum(flat_distance(a, b) for a, b in pairwise(points))
 
@@ -135,7 +172,7 @@ class OppositeLanes:
             h = direction(a, b)
             if h[0] * heading[0] + h[1] * heading[1] > self.limit:
                 continue
-            q = lerp(a, b, _projection(p, a, b))
+            q = lerp(a, b, share_along(p, a, b))
             d = flat_distance(p, q)
             if d <= best_distance and abs(q[1] - p[1]) <= SAME_LEVEL:
                 best, best_distance = Partner(i, q, h), d
@@ -145,13 +182,6 @@ class OppositeLanes:
 def direction(a: Point3, b: Point3) -> tuple[float, float]:
     d = flat_distance(a, b)
     return (b[0] - a[0]) / d, (b[2] - a[2]) / d
-
-
-def _projection(p: Point3, a: Point3, b: Point3) -> float:
-    """Where p lies along a-b on the map, from 0 at a to 1 at b."""
-    dx, dz = b[0] - a[0], b[2] - a[2]
-    t = ((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / (dx * dx + dz * dz)
-    return min(1.0, max(0.0, t))
 
 
 def samples(points) -> list[tuple[Point3, tuple[float, float]]]:
@@ -215,7 +245,7 @@ def build_road_graph(lanes: Iterable[TrafficLane]) -> RoadGraph:
     crossings = [
         x
         for x in _crossings(points, closed)
-        if not any(_close(x[0], p) for p in near_marks.near(x[0][0], x[0][2]))
+        if not any(close_by(x[0], p, JUNCTION_RADIUS) for p in near_marks.near(x[0][0], x[0][2]))
         and not all(inside(c) for c, _ in x[1])
     ]
     crossing_clusters = [count + j for j in _clusters([x[0] for x in crossings])]
@@ -301,10 +331,6 @@ def _chains(succ, pred) -> list[list[int]]:
     return chains
 
 
-def _close(a: Point3, b: Point3) -> bool:
-    return flat_distance(a, b) <= JUNCTION_RADIUS and abs(a[1] - b[1]) <= SAME_LEVEL
-
-
 def _clusters(points: list[Point3]) -> list[int]:
     """A cluster number per point; points within reach of each other share one."""
     parent = list(range(len(points)))
@@ -318,7 +344,7 @@ def _clusters(points: list[Point3]) -> list[int]:
     grid = Grid(JUNCTION_RADIUS)
     for i, p in enumerate(points):
         for k in grid.near(p[0], p[2]):
-            if _close(p, points[k]):
+            if close_by(p, points[k], JUNCTION_RADIUS):
                 parent[root(i)] = root(k)
         grid.add(p[0], p[2], i)
     numbers = {}

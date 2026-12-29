@@ -17,6 +17,7 @@ from enum import Enum
 from itertools import pairwise
 
 from autodrive_editor.editing.commands.add_route import AddRouteCommand
+from autodrive_editor.editing.geometry import Point, heading_to, lerp, walked_lengths
 from autodrive_editor.editing.junctions.junction import (
     MIN_RADIUS,
     NODE_TURN,
@@ -30,7 +31,6 @@ from autodrive_editor.editing.junctions.junction import (
     _across_gap,
     _BlockedCheck,
     _compass,
-    _heading,
     _missing_across_text,
     _stem_ids,
     _straight,
@@ -50,8 +50,6 @@ from autodrive_editor.model.connections import (
     ConnectionType,
     read_connection_state,
 )
-
-Point = tuple[float, float]
 
 # From the outer lane to the box edge, in metres; also the radius of the right turns.
 BOX_MARGIN = 7.0
@@ -235,7 +233,7 @@ def box_command(
     crossings, the stem lanes from the near edge along the `stem` poses (see stem_poses), to
     the node `tip_id` if given."""
 
-    next_id = max(autodrive_data.nodes, default=0) + 1
+    next_id = autodrive_data.next_node_id
     new_nodes: list[NodeData] = []
     ids: dict[Point, int] = {}
 
@@ -298,7 +296,7 @@ def _lane_connections(
     out to the edge."""
 
     lane, along = box_lane.lane, box_lane.along
-    lengths = _lengths(lane)
+    lengths = walked_lengths(lane.points)
     end_ids = [node(end.point, end.node_id) for end in box_lane.ends]
     chain = sorted(
         [*zip(along, end_ids, strict=True)]
@@ -338,7 +336,7 @@ def _box_lane(
     it; None if the lane part is too short. A box edge within SNAP of a lane node is that node,
     a crossing within CROSSING_SNAP."""
 
-    lengths = _lengths(lane)
+    lengths = walked_lengths(lane.points)
     low, high = sorted((first, second))
     wanted = (low - BOX_MARGIN, low, high, high + BOX_MARGIN)
 
@@ -380,11 +378,11 @@ def _edge_pose(box_lane: BoxLane, end_index: int) -> Pose:
     """A box edge on the lane with the lane heading there."""
 
     lane, distance = box_lane.lane, box_lane.along[end_index]
-    lengths = _lengths(lane)
+    lengths = walked_lengths(lane.points)
     index = max(i for i in range(len(lengths) - 1) if lengths[i] <= distance)
     index = min(index, len(lane.points) - 2)
 
-    return (*box_lane.ends[end_index].point, _heading(lane.points[index], lane.points[index + 1]))
+    return (*box_lane.ends[end_index].point, heading_to(lane.points[index], lane.points[index + 1]))
 
 
 def _right_turn(kind: CurveKind, box_lane: BoxLane, start: Pose, goal: Pose) -> Curve | None:
@@ -418,7 +416,7 @@ def _crossing(lane: RoadLane, origin: Point, heading: float) -> tuple[float, flo
     line and along the lane. The crossing closest to the origin."""
 
     dx, dz = math.cos(heading), math.sin(heading)
-    lengths = _lengths(lane)
+    lengths = walked_lengths(lane.points)
     best = None
 
     for index, ((ax, az), (bx, bz)) in enumerate(pairwise(lane.points)):
@@ -442,18 +440,6 @@ def _sampled(points) -> list[Point]:
 
     for a, b in pairwise(points):
         count = max(1, math.ceil(math.dist(a, b) / SAMPLE))
-        result += [
-            (a[0] + (b[0] - a[0]) * step / count, a[1] + (b[1] - a[1]) * step / count)
-            for step in range(1, count + 1)
-        ]
+        result += [lerp(a, b, step / count) for step in range(1, count + 1)]
 
     return result
-
-
-def _lengths(lane: RoadLane) -> list[float]:
-    lengths = [0.0]
-
-    for a, b in pairwise(lane.points):
-        lengths.append(lengths[-1] + math.dist(a, b))
-
-    return lengths

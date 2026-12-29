@@ -40,13 +40,13 @@ from collections import deque
 from dataclasses import dataclass, field
 from itertools import pairwise
 
+from autodrive_editor.editing.geometry import Point, distance_to_segment, heading_to
 from autodrive_editor.editing.routes.dubins import TURNS, DubinsPath, Pose, advance, shortest_path
 from autodrive_editor.editing.routes.route_pipeline import LegBuilder, bisector
 from autodrive_editor.file_io.navigation_costmap import BLOCKED_VALUE, ROAD_VALUE, NavigationCostmap
 
 logger = logging.getLogger(__name__)
 
-Point = tuple[float, float]
 Lane = tuple[Point, Point]
 
 # Length of one search step and the distance between checked points, in metres.
@@ -379,7 +379,7 @@ class RouteFinder:
 
             indices.append(len(points) - 1)
             (ax, az), (bx, bz) = searched.points[-2:]
-            start_headings = (math.atan2(bz - az, bx - ax),)
+            start_headings = (heading_to((ax, az), (bx, bz)),)
 
         return Route(points, indices, blocked)
 
@@ -869,7 +869,7 @@ class _Search:
         if math.hypot(x - a[0], z - a[1]) < free or math.hypot(x - b[0], z - b[1]) < free:
             return 0.0
 
-        return CHORD_COST * min(_distance_to_segment((x, z), a, b), CHORD_REACH)
+        return CHORD_COST * min(distance_to_segment((x, z), a, b), CHORD_REACH)
 
     def _ground_cost(self, index: int, x: float | None = None, z: float | None = None) -> float:
         """Cost per metre of the cell's ground; inf if it cannot be driven on."""
@@ -963,8 +963,7 @@ class _Search:
             return True
 
         return any(
-            _distance_to_segment((x, z), a, b) <= self.corridor_width
-            for a, b in self.free_corridors
+            distance_to_segment((x, z), a, b) <= self.corridor_width for a, b in self.free_corridors
         )
 
     def _dubins_end(self, node: _Node) -> _Node | None:
@@ -1117,7 +1116,7 @@ def _loop_start(points: list[Point], reach: float) -> int | None:
         if length < 1e-9:
             continue
 
-        heading = math.atan2(b[1] - a[1], b[0] - a[0])
+        heading = heading_to(a, b)
 
         if headings:
             # Unwrapped, so turning on keeps adding up.
@@ -1232,24 +1231,12 @@ def _lane_cells(
                 if index is None:
                     continue
 
-                distance = _distance_to_segment((x + 0.5, z + 0.5), (ax, az), (bx, bz))
+                distance = distance_to_segment((x + 0.5, z + 0.5), (ax, az), (bx, bz))
 
                 if distance <= reach:
                     cells.setdefault(index, []).append((*direction, distance <= ON_LANE))
 
     return cells
-
-
-def _distance_to_segment(point: Point, a: Point, b: Point) -> float:
-    abx, abz = b[0] - a[0], b[1] - a[1]
-    length_squared = abx * abx + abz * abz
-    t = 0.0
-
-    if length_squared > 0:
-        t = ((point[0] - a[0]) * abx + (point[1] - a[1]) * abz) / length_squared
-        t = min(max(t, 0.0), 1.0)
-
-    return math.hypot(point[0] - a[0] - t * abx, point[1] - a[1] - t * abz)
 
 
 def _rounded(point: Point) -> str:

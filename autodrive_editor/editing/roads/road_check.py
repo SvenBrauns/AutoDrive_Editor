@@ -17,23 +17,24 @@ from dataclasses import replace
 from itertools import pairwise
 
 from autodrive_editor.editing.planned_piece import PlannedPiece
+from autodrive_editor.editing.roads.road_existing import Net, fits, planned_edges
 from autodrive_editor.editing.roads.road_graph import (
     JOIN_DISTANCE,
     MAX_INNER_LENGTH,
-    SAME_LEVEL,
     Grid,
     Point3,
     RoadGraph,
     Stretch,
+    close_by,
     flat_distance,
     length,
     lerp,
+    point_at,
 )
 from autodrive_editor.editing.roads.road_network import SPAWN_LENGTH, RoadNetwork, _middle
 from autodrive_editor.file_io.navigation_costmap import BLOCKED_VALUE, NavigationCostmap
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import AutoDriveData
-from autodrive_editor.model.connections import ConnectionType
 
 APPROACH = 30.0  # a move is checked from this far before the junction to this far after it
 APPROACH_STEPS = (APPROACH, 45.0, 60.0)  # ... or further where no node fits there
@@ -70,45 +71,36 @@ def _new(index: int) -> int:
     return -1 - index
 
 
-class _Result:
+class _Result(Net):
     """Positions and directed connections of the network after the plan is applied."""
 
     def __init__(self, piece: PlannedPiece, autodrive_data: AutoDriveData):
         nodes = autodrive_data.nodes
-        self.points = {i: (n.x, n.y, n.z) for i, n in nodes.items() if i not in piece.removed}
+        points = {i: (n.x, n.y, n.z) for i, n in nodes.items() if i not in piece.removed}
         edges = {
             (i, t)
             for i, n in nodes.items()
             for t in n.outgoing
-            if i in nodes[t].incoming and i in self.points and t in self.points
+            if i in nodes[t].incoming and i in points and t in points
         } - set(piece.cut)
         for i, p in enumerate(piece.points):
-            self.points[_new(i)] = tuple(p)
-        for a, b, kind in piece.connections:
-            edges.add((_new(a), _new(b)))
-            if kind == ConnectionType.DUAL:
-                edges.add((_new(b), _new(a)))
+            points[_new(i)] = tuple(p)
+        edges |= {(_new(a), _new(b)) for a, b in planned_edges(piece)}
         for i, n, out in piece.joins:
             edges.add((_new(i), n) if out else (n, _new(i)))
-        self.after, self.before = {n: set() for n in self.points}, {n: set() for n in self.points}
-        for a, b in edges:
-            self.after[a].add(b)
-            self.before[b].add(a)
+        super().__init__(points, edges)
         self.grid = Grid(FIND_REACH)
         for n, p in self.points.items():
             self.grid.add(p[0], p[2], n)
 
     def fitting(self, point: Point3, heading: float, out: bool) -> list[int]:
         """Nodes near the point whose connections leave them (out) or lead in along the heading."""
-        found = []
-        for n in self.grid.near(point[0], point[2]):
-            p = self.points[n]
-            if flat_distance(p, point) > FIND_REACH or abs(p[1] - point[1]) > SAME_LEVEL:
-                continue
-            pairs = [(n, m) for m in self.after[n]] if out else [(m, n) for m in self.before[n]]
-            if any(_fits(self._heading(*pair), heading) for pair in pairs):
-                found.append(n)
-        return found
+        return [
+            n
+            for n in self.grid.near(point[0], point[2])
+            if close_by(self.points[n], point, FIND_REACH)
+            and fits(self.onward(n, out), [heading], FIND_ANGLE)
+        ]
 
     def reaches(self, starts: list[int], goals: list[int], limit: float) -> bool:
         """Whether a path no longer than the limit leads from a start to a goal."""
@@ -127,10 +119,6 @@ class _Result:
                     best[m] = e
                     heapq.heappush(todo, (e, m))
         return False
-
-    def _heading(self, a: int, b: int) -> float:
-        p, q = self.points[a], self.points[b]
-        return math.atan2(q[2] - p[2], q[0] - p[0])
 
 
 def _missing_moves(graph: RoadGraph, groups, result: _Result) -> list[tuple[Point3, str]]:
@@ -169,7 +157,7 @@ def _approach(result: _Result, points, start: bool) -> tuple[float, list[int]]:
     size = length(points)
     for distance in APPROACH_STEPS:
         distance = min(distance, size)
-        point, heading = _at(points, distance)
+        point, heading = point_at(points, distance)
         nodes = result.fitting(point, heading + math.pi if start else heading, start)
         if nodes:
             break
@@ -210,24 +198,6 @@ def _reached(start: int, successors, internal: set[int], stretches) -> dict[int,
         for j in successors[s]:
             heapq.heappush(todo, (e, j))
     return reached
-
-
-def _at(points, distance: float) -> tuple[Point3, float]:
-    """The point that far along the line and the heading there."""
-    heading = 0.0
-    for a, b in pairwise(points):
-        size = flat_distance(a, b)
-        if size == 0:
-            continue
-        heading = math.atan2(b[2] - a[2], b[0] - a[0])
-        if distance <= size:
-            return lerp(a, b, distance / size), heading
-        distance -= size
-    return points[-1], heading
-
-
-def _fits(heading: float, other: float) -> bool:
-    return abs(math.remainder(heading - other, math.tau)) <= math.radians(FIND_ANGLE)
 
 
 def _dead_ends(graph: RoadGraph, piece: PlannedPiece, result: _Result) -> list:

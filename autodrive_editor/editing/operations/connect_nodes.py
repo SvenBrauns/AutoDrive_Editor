@@ -160,7 +160,7 @@ class ConnectNodesOperation(EditOperation):
         from the start node and makes it the new start. One undo step."""
 
         start_node = self.start_node
-        node_id = max(autodrive_data.nodes, default=0) + 1
+        node_id = autodrive_data.next_node_id
         state = CONNECTION_STATES[connection_type]
         to_new = [] if start_node is None else [(start_node.node_id, node_id, state)]
         text = tr("Add connected node")

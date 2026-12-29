@@ -12,10 +12,9 @@ import math
 from dataclasses import dataclass
 from itertools import pairwise
 
+from autodrive_editor.editing.geometry import Point, line_length
 from autodrive_editor.editing.routes.route_geometry import fillet, sample
-from autodrive_editor.editing.routes.route_nodes import _recorded
-
-Point = tuple[float, float]
+from autodrive_editor.editing.routes.route_nodes import recorded_points
 
 # The road is drawn with points this far apart (in metres) before its nodes are spaced.
 LINE_STEP = 0.25
@@ -72,13 +71,13 @@ def road_points(line: list[Point], spacing: float, fixed: list[float] = ()) -> l
     kept: list[float] = []
 
     for distance in sorted(fixed):
-        if MIN_GAP <= distance <= length(line) - MIN_GAP and (
+        if MIN_GAP <= distance <= line_length(line) - MIN_GAP and (
             not kept or distance - kept[-1] >= MIN_GAP
         ):
             kept.append(distance)
 
     for part in _split_at(line, kept):
-        spaced = _recorded(part, spacing) if len(part) > 1 else part
+        spaced = recorded_points(part, spacing) if len(part) > 1 else part
         points += spaced if not points else spaced[1:]
 
     return points
@@ -88,7 +87,7 @@ def _split_at(line: list[Point], distances: list[float]) -> list[list[Point]]:
     """The line cut into parts at the distances, each part with the point at the cut."""
 
     parts, part, walked = [], [line[0]], 0.0
-    pending = [d for d in distances if 0 < d < length(line)]
+    pending = [d for d in distances if 0 < d < line_length(line)]
 
     for a, b in pairwise(line):
         step = math.dist(a, b)
@@ -108,7 +107,3 @@ def _split_at(line: list[Point], distances: list[float]) -> list[list[Point]]:
             part.append(b)
 
     return [*parts, part]
-
-
-def length(line: list[Point]) -> float:
-    return sum(math.dist(a, b) for a, b in pairwise(line))

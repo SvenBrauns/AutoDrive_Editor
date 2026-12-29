@@ -89,7 +89,7 @@ def push_piece(
 
     # The new nodes get their connections in a data set of their own, then are added at once.
     # Their IDs come after all existing ones, removed nodes included.
-    first_id = max(autodrive_data.nodes, default=0) + 1
+    first_id = autodrive_data.next_node_id
     node_ids = [first_id + index for index in range(len(piece.points))]
     if piece.removed:
         edit_history.push(DeleteNodesCommand(autodrive_data, piece.removed))

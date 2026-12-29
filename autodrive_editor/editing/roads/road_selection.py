@@ -6,7 +6,7 @@ map lane from junction to junction, without the junctions."""
 from dataclasses import dataclass, replace
 
 from autodrive_editor.editing.roads.road_existing import _inside
-from autodrive_editor.editing.roads.road_graph import Point3, RoadGraph, flat_distance, lerp
+from autodrive_editor.editing.roads.road_graph import Point3, RoadGraph, distance_to_line
 from autodrive_editor.editing.roads.road_network import RoadNetwork
 
 ROAD_REACH = 6.0  # planned nodes this close to the clicked map lane belong to its road (metres)
@@ -43,7 +43,7 @@ def road_at(graph: RoadGraph, x: float, z: float, reach: float) -> int | None:
     inner = set().union(*(j.inner for j in graph.junctions))
     point = (x, 0.0, z)
     found = [
-        (_distance(point, stretch.points), s)
+        (distance_to_line(point, stretch.points), s)
         for s, stretch in enumerate(graph.stretches)
         if s not in inner
     ]
@@ -60,7 +60,7 @@ def road_part(network: RoadNetwork, graph: RoadGraph, s: int) -> Part:
     def keep(p: Point3) -> bool:
         return (
             road.near(p)
-            and _distance(p, line) <= ROAD_REACH
+            and distance_to_line(p, line) <= ROAD_REACH
             and not any(area.has(p) for area in areas)
         )
 
@@ -112,14 +112,3 @@ def _in_polygon(polygon: Polygon, p: Point3) -> bool:
         if (az > z) != (bz > z) and x < ax + (z - az) * (bx - ax) / (bz - az):
             inside = not inside
     return inside
-
-
-def _distance(p: Point3, line) -> float:
-    """From p to the nearest point of the line, on the map."""
-    best = float("inf")
-    for a, b in zip(line, line[1:], strict=False):
-        dx, dz = b[0] - a[0], b[2] - a[2]
-        size = dx * dx + dz * dz
-        t = 0.0 if size == 0 else ((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / size
-        best = min(best, flat_distance(p, lerp(a, b, min(1.0, max(0.0, t)))))
-    return best

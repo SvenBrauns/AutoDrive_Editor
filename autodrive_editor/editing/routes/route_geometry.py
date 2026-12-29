@@ -8,9 +8,8 @@ import math
 from dataclasses import dataclass
 from itertools import pairwise
 
+from autodrive_editor.editing.geometry import Point, heading_to, point_ahead
 from autodrive_editor.editing.routes.dubins import WORDS, Pose, advance
-
-Point = tuple[float, float]
 
 # Corners turning less than this are left out; lengths below this count as zero.
 STRAIGHT_TURN = 1e-6
@@ -62,7 +61,7 @@ def fillet(corners: list[Point], radius: float) -> list[Piece] | None:
 
     for index in range(1, len(corners) - 1):
         before, corner, after = corners[index - 1 : index + 2]
-        heading = _heading(before, corner)
+        heading = heading_to(before, corner)
         turn = _turn(before, corner, after)
         tangent = _tangent(turn, radius)
         arc_start = _towards(corner, before, tangent)
@@ -72,7 +71,7 @@ def fillet(corners: list[Point], radius: float) -> list[Piece] | None:
         )
         position = _towards(corner, after, tangent)
 
-    _add_straight(pieces, position, corners[-1], _heading(corners[-2], corners[-1]))
+    _add_straight(pieces, position, corners[-1], heading_to(corners[-2], corners[-1]))
 
     return pieces
 
@@ -85,7 +84,11 @@ def corners_of(pieces: list[Piece]) -> list[Point]:
     for piece in pieces:
         if piece.curvature:
             radius = 1 / abs(piece.curvature)
-            corners.append(_ahead(piece.start, _tangent(piece.curvature * piece.length, radius)))
+            corners.append(
+                point_ahead(
+                    piece.start, piece.start[2], _tangent(piece.curvature * piece.length, radius)
+                )
+            )
 
     return [*corners, pieces[-1].end[:2]]
 
@@ -167,8 +170,8 @@ def _replaced(
 
     before, after = corners[first - 1], corners[last + 1]
     turns = sum(abs(_turn(*corners[index - 1 : index + 2])) for index in range(first, last + 1))
-    start_heading = _heading(before, corners[first])
-    goal_heading = _heading(corners[last], after)
+    start_heading = heading_to(before, corners[first])
+    goal_heading = heading_to(corners[last], after)
     room_before = math.dist(before, corners[first]) - tangents[first - 1]
     room_after = math.dist(corners[last], after) - tangents[last + 1]
     reach = radius
@@ -230,8 +233,8 @@ def turn_straight_turn(
         if parts[0] + parts[2] > max_turn + STRAIGHT_TURN:
             continue
 
-        first = _ahead(start, radius * math.tan(parts[0] / 2))
-        second = _ahead(goal, -radius * math.tan(parts[2] / 2))
+        first = point_ahead(start, start[2], radius * math.tan(parts[0] / 2))
+        second = point_ahead(goal, goal[2], -radius * math.tan(parts[2] / 2))
         ways.append((sum(parts), first, second))
 
     return [(first, second) for _, first, second in sorted(ways)]
@@ -272,15 +275,7 @@ def _tangent(turn: float, radius: float) -> float:
 
 
 def _turn(before: Point, corner: Point, after: Point) -> float:
-    return math.remainder(_heading(corner, after) - _heading(before, corner), math.tau)
-
-
-def _ahead(pose: Pose, distance: float) -> Point:
-    return pose[0] + distance * math.cos(pose[2]), pose[1] + distance * math.sin(pose[2])
-
-
-def _heading(a: Point, b: Point) -> float:
-    return math.atan2(b[1] - a[1], b[0] - a[0])
+    return math.remainder(heading_to(corner, after) - heading_to(before, corner), math.tau)
 
 
 def _towards(a: Point, b: Point, distance: float) -> Point:

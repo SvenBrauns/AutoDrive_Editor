@@ -79,7 +79,7 @@ class CreateNodesOperation(EditOperation):
 
     @staticmethod
     def next_node_id(autodrive_data: AutoDriveData) -> int:
-        return max(autodrive_data.nodes, default=0) + 1
+        return autodrive_data.next_node_id
 
     def height_for_new_node(self, autodrive_data: AutoDriveData, x: float, z: float) -> float:
         """Terrain height from the heightmap, otherwise the height of

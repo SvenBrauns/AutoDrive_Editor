@@ -185,6 +185,10 @@ class AutoDriveData:
 
         return None
 
+    @property
+    def next_node_id(self) -> int:
+        return max(self.nodes, default=0) + 1
+
     def get_node(self, node_id: int) -> NodeData | None:
         return self.nodes.get(node_id)
 

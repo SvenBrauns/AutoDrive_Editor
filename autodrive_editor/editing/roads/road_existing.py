@@ -17,8 +17,17 @@ import dataclasses
 import math
 from collections import defaultdict
 
+from autodrive_editor.editing.geometry import distance_to_segment
 from autodrive_editor.editing.planned_piece import PlannedPiece
-from autodrive_editor.editing.roads.road_graph import SAME_LEVEL, Grid, Point3, flat_distance, lerp
+from autodrive_editor.editing.roads.road_graph import (
+    Grid,
+    Point3,
+    close_by,
+    flat_distance,
+    heading_to,
+    lerp,
+    share_along,
+)
 from autodrive_editor.editing.roads.road_network import RoadNetwork
 from autodrive_editor.editing.routes.join_rules import join_problem
 from autodrive_editor.i18n import tr
@@ -37,7 +46,7 @@ SPLIT_KEEP = 1.0  # a connection is split at least this far from its ends
 Edge = tuple[int, int]
 
 
-class _Net:
+class Net:
     """Positions and directed connections of the planned or the existing network."""
 
     def __init__(self, points: dict[int, Point3], edges: set[Edge]):
@@ -48,8 +57,7 @@ class _Net:
             self.before[b].add(a)
 
     def heading(self, a: int, b: int) -> float:
-        p, q = self.points[a], self.points[b]
-        return math.atan2(q[2] - p[2], q[0] - p[0])
+        return heading_to(self.points[a], self.points[b])
 
     def onward(self, node: int, out: bool) -> list[float]:
         """Headings of the connections that leave the node (out) or lead into it."""
@@ -74,8 +82,8 @@ def fit_to_existing(
     points = {i: (n.x, n.y, n.z) for i, n in nodes.items()}
     edges = {(i, t) for i, n in nodes.items() for t in n.outgoing if i in nodes[t].incoming}
     regular = {i for i, n in nodes.items() if n.is_regular}
-    existing = _Net(points, edges)
-    road = _Net(points, {e for e in edges if e[0] in regular and e[1] in regular})
+    existing = Net(points, edges)
+    road = Net(points, {e for e in edges if e[0] in regular and e[1] in regular})
     planned = _planned_net(network.piece)
     reach = gap / 2 + ALONG_EXTRA
     if replace:
@@ -220,13 +228,14 @@ def _replace(network, autodrive_data, planned, existing, road, regular, reach) -
     return RoadNetwork(new, listed, network.areas, network.groups)
 
 
-def _planned_net(piece: PlannedPiece) -> _Net:
-    edges = set()
-    for a, b, kind in piece.connections:
-        edges.add((a, b))
-        if kind == ConnectionType.DUAL:
-            edges.add((b, a))
-    return _Net(dict(enumerate(piece.points)), edges)
+def _planned_net(piece: PlannedPiece) -> Net:
+    return Net(dict(enumerate(piece.points)), planned_edges(piece))
+
+
+def planned_edges(piece: PlannedPiece) -> set[Edge]:
+    """The planned connections, two-way ones once each way."""
+    back = {(b, a) for a, b, kind in piece.connections if kind == ConnectionType.DUAL}
+    return back | {(a, b) for a, b, _ in piece.connections}
 
 
 def _connect(piece: PlannedPiece, edges: set[Edge]) -> None:
@@ -255,53 +264,51 @@ def _needs(dropped: set[Edge], gone: set[int], kept: set[Edge]) -> list[tuple[in
     return sorted(needs)
 
 
-def _targets(near: Point3, grid: Grid, net: _Net, headings, out: bool, allowed=None) -> list:
+def _targets(near: Point3, grid: Grid, net: Net, headings, out: bool, allowed=None) -> list:
     """For each heading the nearest fitting node (see _nearest_fitting), each node once."""
     found = (_nearest_fitting(near, grid, net, [h], out, allowed) for h in headings)
     return sorted({n for n in found if n is not None})
 
 
-def _merge_target(point: Point3, grid: Grid, road: _Net, autodrive_data) -> int | None:
+def _merge_target(point: Point3, grid: Grid, road: Net, autodrive_data) -> int | None:
     """An existing regular node without a marker within MERGE_REACH of the point."""
     for n in grid.near(point[0], point[2]):
         p = road.points[n]
-        close = flat_distance(p, point) <= MERGE_REACH and abs(p[1] - point[1]) <= SAME_LEVEL
-        if close and n not in autodrive_data.markers:
+        if close_by(p, point, MERGE_REACH) and n not in autodrive_data.markers:
             return n
     return None
 
 
-def _nearest_fitting(near: Point3, grid: Grid, net: _Net, headings, out: bool, allowed=None):
+def _nearest_fitting(near: Point3, grid: Grid, net: Net, headings, out: bool, allowed=None):
     """The node of the net nearest to `near` within JOIN_REACH whose connections leave it (out)
     or lead into it within JOIN_ANGLE of one of the headings, or None."""
     best = None
     for n in grid.near(near[0], near[2]):
         p = net.points[n]
         d = flat_distance(p, near)
-        if d > JOIN_REACH or abs(p[1] - near[1]) > SAME_LEVEL or (best and d >= best[0]):
+        if not close_by(p, near, JOIN_REACH) or (best and d >= best[0]):
             continue
-        if _fits(net.onward(n, out), headings, JOIN_ANGLE) and (allowed is None or allowed(n)):
+        if fits(net.onward(n, out), headings, JOIN_ANGLE) and (allowed is None or allowed(n)):
             best = d, n
     return None if best is None else best[1]
 
 
-def _split(near: Point3, headings, road: _Net, grid: Grid, splits: dict, piece: PlannedPiece):
+def _split(near: Point3, headings, road: Net, grid: Grid, splits: dict, piece: PlannedPiece):
     """The index of a new node on the existing connection nearest to `near` that heads along one
     of the headings, split there; None if there is none within JOIN_REACH."""
     best = None
     for c, d in set(grid.near(near[0], near[2])):
-        if not _fits([road.heading(c, d)], headings, JOIN_ANGLE):
+        if not fits([road.heading(c, d)], headings, JOIN_ANGLE):
             continue
         a, b = road.points[c], road.points[d]
         size = flat_distance(a, b)
         if size < 2 * SPLIT_KEEP:
             continue
-        t = min(max(_along(near, a, b), SPLIT_KEEP / size), 1 - SPLIT_KEEP / size)
+        t = min(max(share_along(near, a, b), SPLIT_KEEP / size), 1 - SPLIT_KEEP / size)
         point = lerp(a, b, t)
         distance = flat_distance(point, near)
-        if distance <= JOIN_REACH and abs(point[1] - near[1]) <= SAME_LEVEL:
-            if best is None or distance < best[0]:
-                best = distance, (c, d), point
+        if close_by(point, near, JOIN_REACH) and (best is None or distance < best[0]):
+            best = distance, (c, d), point
     if best is None:
         return None
     _, (c, d), point = best
@@ -317,36 +324,26 @@ def _split(near: Point3, headings, road: _Net, grid: Grid, splits: dict, piece: 
     return t
 
 
-def _covered(edge: Edge, net: _Net, grid: Grid, other: _Net, reach: float) -> bool:
+def _covered(edge: Edge, net: Net, grid: Grid, other: Net, reach: float) -> bool:
     """Both ends of the connection lie within reach of connections of the other net that head
     the same way (within ALONG_ANGLE)."""
     heading = net.heading(*edge)
     return all(_along_other(net.points[n], heading, grid, other, reach) for n in edge)
 
 
-def _along_other(p: Point3, heading: float, grid: Grid, other: _Net, reach: float) -> bool:
+def _along_other(p: Point3, heading: float, grid: Grid, other: Net, reach: float) -> bool:
     for c, d in grid.near(p[0], p[2]):
-        if not _fits([other.heading(c, d)], [heading], ALONG_ANGLE):
+        if not fits([other.heading(c, d)], [heading], ALONG_ANGLE):
             continue
         a, b = other.points[c], other.points[d]
-        q = lerp(a, b, _along(p, a, b))
-        if flat_distance(p, q) <= reach and abs(p[1] - q[1]) <= SAME_LEVEL:
+        if close_by(p, lerp(a, b, share_along(p, a, b)), reach):
             return True
     return False
 
 
-def _fits(own, headings, angle: float) -> bool:
+def fits(own, headings, angle: float) -> bool:
     limit = math.radians(angle)
     return any(abs(math.remainder(h - g, math.tau)) < limit for h in own for g in headings)
-
-
-def _along(p: Point3, a: Point3, b: Point3) -> float:
-    """Where p lies along segment a-b (0 to 1)."""
-    dx, dz = b[0] - a[0], b[2] - a[2]
-    size = dx * dx + dz * dz
-    if size == 0:
-        return 0.0
-    return min(max(((p[0] - a[0]) * dx + (p[2] - a[2]) * dz) / size, 0.0), 1.0)
 
 
 def _parts(edges: set[Edge]) -> list[tuple[set[int], set[Edge]]]:
@@ -369,21 +366,21 @@ def _parts(edges: set[Edge]) -> list[tuple[set[int], set[Edge]]]:
     return parts
 
 
-def _edge_grid(net: _Net) -> Grid:
+def _edge_grid(net: Net) -> Grid:
     grid = Grid(JOIN_REACH)
     for a, b in net.edges:
         grid.add_segment(net.points[a], net.points[b], (a, b))
     return grid
 
 
-def _node_grid(net: _Net, nodes) -> Grid:
+def _node_grid(net: Net, nodes) -> Grid:
     grid = Grid(JOIN_REACH)
     for n in nodes:
         grid.add(net.points[n][0], net.points[n][2], n)
     return grid
 
 
-def _in_area(grid: Grid, net: _Net, area) -> set[int]:
+def _in_area(grid: Grid, net: Net, area) -> set[int]:
     """The nodes of the grid inside the outline or within AREA_MARGIN of it."""
     xs, zs = [p[0] for p in area], [p[1] for p in area]
     m = AREA_MARGIN
@@ -398,11 +395,7 @@ def _inside(area, p: Point3) -> bool:
         (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0 for a, b in corners
     ):
         return True
-    point = (x, 0.0, z)
-    return any(
-        flat_distance(point, lerp(a3, b3, _along(point, a3, b3))) <= AREA_MARGIN
-        for a3, b3 in (((a[0], 0.0, a[1]), (b[0], 0.0, b[1])) for a, b in corners)
-    )
+    return any(distance_to_segment((x, z), a, b) <= AREA_MARGIN for a, b in corners)
 
 
 def _area_point(area, height: float) -> Point3:

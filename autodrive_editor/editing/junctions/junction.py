@@ -19,6 +19,13 @@ from enum import Enum
 from itertools import pairwise
 
 from autodrive_editor.editing.commands.add_route import AddRouteCommand
+from autodrive_editor.editing.geometry import (
+    Point,
+    distance_to_segment,
+    heading_to,
+    lerp,
+    nearest_on_line,
+)
 from autodrive_editor.editing.path_shapes import spaced_points
 from autodrive_editor.editing.routes.dubins import Pose, shortest_path
 from autodrive_editor.editing.routes.route_finder import Grid, Route, RouteRequest, Vehicle
@@ -32,8 +39,6 @@ from autodrive_editor.model.connections import (
     is_reverse_connection,
     read_connection_state,
 )
-
-Point = tuple[float, float]
 
 # Curves tighten in RADIUS_STEP steps down to MIN_RADIUS where the curve radius does not fit.
 MIN_RADIUS = 4.0
@@ -172,7 +177,7 @@ def road_lanes(autodrive_data: AutoDriveData, source_id: int, target_id: int) ->
             if math.cos(other_heading - heading) > -0.7:
                 continue
 
-            distance = _distance_to_segment(foot, (node.x, node.z), (other.x, other.z))
+            distance = distance_to_segment(foot, (node.x, node.z), (other.x, other.z))
 
             if distance <= OPPOSITE_LANE and (best is None or distance < best[0]):
                 best = (distance, node.node_id, other_id)
@@ -204,17 +209,10 @@ def is_on_two_way_road(autodrive_data: AutoDriveData, node_id: int) -> bool:
 def foot_on_lane(lane: RoadLane, point: Point) -> Pose:
     """The lane point closest to `point`, with the lane heading there."""
 
-    best = None
+    _, index, share = nearest_on_line(point, lane.points)
+    a, b = lane.points[index : index + 2]
 
-    for a, b in pairwise(lane.points):
-        t = _segment_fraction(point, a, b)
-        foot = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
-        distance = math.dist(point, foot)
-
-        if best is None or distance < best[0]:
-            best = (distance, (*foot, _heading(a, b)))
-
-    return best[1]
+    return (*lerp(a, b, share), heading_to(a, b))
 
 
 def stem_poses(junction: Pose, tip: Point, spacing: float) -> list[Pose]:
@@ -454,7 +452,7 @@ def _straight(
 
     index = 0 if kind == CurveKind.OUT else -1
     end = RoadEnd(lane.points[index], node_id=lane.node_ids[index])
-    heading = _heading(*lane.points)
+    heading = heading_to(*lane.points)
 
     for factor in ACROSS_RADII:
         path = _curve_path(kind, end.point, heading, pose, radius * factor)
@@ -512,7 +510,7 @@ def junction_command(
     the node `tip_id` if given. With one of the `kinds` only, the stem is one-way, into the
     yard (IN) or out of it (OUT)."""
 
-    next_id = max(autodrive_data.nodes, default=0) + 1
+    next_id = autodrive_data.next_node_id
     new_nodes: list[NodeData] = []
 
     def new_node(point: Point) -> int:
@@ -845,8 +843,8 @@ def _places(
 
             seen_nodes.add(snapped)
             point = lane.points[snapped]
-            before = _heading(lane.points[snapped - 1], point)
-            after = _heading(point, lane.points[snapped + 1])
+            before = heading_to(lane.points[snapped - 1], point)
+            after = heading_to(point, lane.points[snapped + 1])
             heading = before + math.remainder(after - before, math.tau) / 2
             places.append((RoadEnd(point, node_id=lane.node_ids[snapped]), heading))
             continue
@@ -854,7 +852,7 @@ def _places(
         a, b = lane.points[index], lane.points[index + 1]
         fraction = (along - lengths[index]) / max(lengths[index + 1] - lengths[index], 1e-9)
         point = (a[0] + fraction * (b[0] - a[0]), a[1] + fraction * (b[1] - a[1]))
-        places.append((RoadEnd(point, index=index), _heading(a, b)))
+        places.append((RoadEnd(point, index=index), heading_to(a, b)))
 
     return places
 
@@ -904,7 +902,7 @@ def _searched(
 def _missing_text(lane: RoadLane, kind: CurveKind, junction: Pose) -> str:
     """E.g. "No left turn in from the north"."""
 
-    lane_heading = _heading(lane.points[0], lane.points[-1])
+    lane_heading = heading_to(lane.points[0], lane.points[-1])
 
     if kind == CurveKind.IN:
         turn = math.remainder(junction[2] - lane_heading, math.tau)
@@ -930,7 +928,7 @@ def _missing_across_text(lane: RoadLane, kind: CurveKind, junction: Pose) -> str
     """E.g. "No straight on to the north"."""
 
     point = lane.points[0 if kind == CurveKind.OUT else -1]
-    direction = _compass(_heading(junction[:2], point))
+    direction = _compass(heading_to(junction[:2], point))
 
     if kind == CurveKind.OUT:
         return tr("No straight on to the {direction}").format(direction=direction)
@@ -1059,33 +1057,9 @@ def _reversed(lane: RoadLane) -> RoadLane:
 def _arc_length(lane: RoadLane, point: Point, lengths: list[float]) -> float:
     """Distance along the lane to the lane point closest to `point`."""
 
-    best = None
+    _, index, share = nearest_on_line(point, lane.points)
 
-    for index, (a, b) in enumerate(pairwise(lane.points)):
-        t = _segment_fraction(point, a, b)
-        foot = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
-        distance = math.dist(point, foot)
-
-        if best is None or distance < best[0]:
-            best = (distance, lengths[index] + t * (lengths[index + 1] - lengths[index]))
-
-    return best[1]
-
-
-def _segment_fraction(point: Point, a: Point, b: Point) -> float:
-    abx, abz = b[0] - a[0], b[1] - a[1]
-    length_squared = abx * abx + abz * abz
-
-    if length_squared == 0:
-        return 0.0
-
-    return min(max(((point[0] - a[0]) * abx + (point[1] - a[1]) * abz) / length_squared, 0.0), 1.0)
-
-
-def _distance_to_segment(point: Point, a: Point, b: Point) -> float:
-    t = _segment_fraction(point, a, b)
-
-    return math.dist(point, (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+    return lengths[index] + share * (lengths[index + 1] - lengths[index])
 
 
 def kinked(kind: CurveKind, point: Point, lane_heading: float, toward: Point) -> float:
@@ -1097,7 +1071,3 @@ def kinked(kind: CurveKind, point: Point, lane_heading: float, toward: Point) ->
     side = math.copysign(1.0, cross) if abs(cross) > 1e-9 else 0.0
 
     return lane_heading + side * FORK_KINK * (1 if kind == CurveKind.IN else -1)
-
-
-def _heading(a: Point, b: Point) -> float:
-    return math.atan2(b[1] - a[1], b[0] - a[0])

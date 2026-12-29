@@ -210,7 +210,7 @@ class CreatePathOperation(EditOperation):
             return False
 
         points = self.preview_points()
-        next_id = max(autodrive_data.nodes, default=0) + 1
+        next_id = autodrive_data.next_node_id
         new_nodes = []
 
         def node_for(path_end: PathEnd) -> NodeData:

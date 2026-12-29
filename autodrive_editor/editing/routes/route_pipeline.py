@@ -16,6 +16,7 @@ import heapq
 import math
 from dataclasses import dataclass
 
+from autodrive_editor.editing.geometry import heading_to, point_ahead
 from autodrive_editor.editing.routes.dubins import Pose
 from autodrive_editor.editing.routes.route_geometry import (
     MAX_ARC,
@@ -99,9 +100,13 @@ class LegBuilder:
             return best
 
         lead_in = (
-            start if start_heading is None else _ahead(start, start_heading, LEAD * self.radius)
+            start
+            if start_heading is None
+            else point_ahead(start, start_heading, LEAD * self.radius)
         )
-        lead_out = goal if goal_heading is None else _ahead(goal, goal_heading, -LEAD * self.radius)
+        lead_out = (
+            goal if goal_heading is None else point_ahead(goal, goal_heading, -LEAD * self.radius)
+        )
         rough = self._rough_path(lead_in, lead_out, cancelled)
 
         if rough is not None:
@@ -448,7 +453,7 @@ def _turn_corners(pose: Pose, goal: Point, radius: float) -> list[Point]:
         turn = (side * (straight - heading)) % math.tau
 
         if turn < MAX_ARC:
-            corners.append(_ahead((x, z), heading, radius * math.tan(turn / 2)))
+            corners.append(point_ahead((x, z), heading, radius * math.tan(turn / 2)))
 
     return corners
 
@@ -470,11 +475,6 @@ def _pushed(corner: Point, arc: Piece) -> Point:
 def bisector(before: Point, waypoint: Point, after: Point) -> float:
     """The heading halfway between the lines into and out of the waypoint."""
 
-    into = math.atan2(waypoint[1] - before[1], waypoint[0] - before[0])
-    out = math.atan2(after[1] - waypoint[1], after[0] - waypoint[0])
+    into, out = heading_to(before, waypoint), heading_to(waypoint, after)
 
     return into + math.remainder(out - into, math.tau) / 2
-
-
-def _ahead(point: Point, heading: float, distance: float) -> Point:
-    return point[0] + distance * math.cos(heading), point[1] + distance * math.sin(heading)

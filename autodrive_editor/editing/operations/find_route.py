@@ -607,7 +607,7 @@ class FindRouteOperation(EditOperation):
             for node_id in {lane.source_id for lane in lanes} | {lane.target_id for lane in lanes}
             if (node := autodrive_data.nodes.get(node_id)) is not None
         }
-        next_id = max(autodrive_data.nodes, default=0) + 1
+        next_id = autodrive_data.next_node_id
         node_ids = {}
 
         for key, waypoint in self.points.items():

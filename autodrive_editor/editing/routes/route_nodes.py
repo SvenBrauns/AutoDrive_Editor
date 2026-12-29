@@ -11,7 +11,7 @@ import math
 from dataclasses import dataclass
 from itertools import pairwise
 
-from autodrive_editor.editing.routes.route_finder import Point
+from autodrive_editor.editing.geometry import Point, heading_to, lerp, nearest_on_line
 from autodrive_editor.model.autodrive_data import AutoDriveData
 from autodrive_editor.model.connections import (
     CONNECTION_STATES,
@@ -207,7 +207,7 @@ def _shared_lane(points: list[Point], index: int, lanes: list[PlannedLane], lane
         if abs(alignment) < SNAP_ALIGNMENT:
             continue
 
-        distance, fraction = _project(points[index], lane.source, lane.target)
+        distance, _, fraction = nearest_on_line(points[index], (lane.source, lane.target))
 
         limit = SNAP_DISTANCE if alignment > 0 else lane_width
 
@@ -287,10 +287,10 @@ def _add_free(chain: list, free_points: list[Point], end: Point, spacing: float)
     if len(polyline) < 2:
         return
 
-    chain.extend(_recorded(polyline, spacing)[1:-1])
+    chain.extend(recorded_points(polyline, spacing)[1:-1])
 
 
-def _recorded(polyline: list[Point], spacing: float) -> list[Point]:
+def recorded_points(polyline: list[Point], spacing: float) -> list[Point]:
     """Points along the polyline, both ends included, the way AutoDrive records a drive: up to
     `spacing` apart where the line runs straight, closer the more it turns, and in curves one
     each MAX_NODE_TURN degrees. The last point before the end moves back where it would be less
@@ -300,10 +300,10 @@ def _recorded(polyline: list[Point], spacing: float) -> list[Point]:
 
     for a, b in pairwise(polyline):
         count = max(1, math.ceil(math.dist(a, b) / RECORDING_STEP))
-        dense += [_lerp(a, b, i / count) for i in range(1, count + 1)]
+        dense += [lerp(a, b, i / count) for i in range(1, count + 1)]
 
     points, indices = [dense[0]], [0]
-    heading = _heading(polyline[0], polyline[1])
+    heading = heading_to(polyline[0], polyline[1])
 
     for index in range(1, len(dense)):
         last, point = points[-1], dense[index]
@@ -312,22 +312,22 @@ def _recorded(polyline: list[Point], spacing: float) -> list[Point]:
         if distance < 1e-9:
             continue
 
-        turn = abs(math.degrees(_turn(heading, _heading(last, point))))
+        turn = abs(math.degrees(math.remainder(heading_to(last, point) - heading, math.tau)))
         limit = min(spacing, next(metres for angle, metres in RECORDING_LIMITS if turn < angle))
 
         if turn > MAX_NODE_TURN and index > indices[-1] + 1 and index < len(dense) - 1:
             # The point before turned less: the node goes there.
             points.append(dense[index - 1])
             indices.append(index - 1)
-            heading = _heading(last, points[-1])
+            heading = heading_to(last, points[-1])
         elif distance >= limit and (index < len(dense) - 1 or distance > limit + 1e-9):
             # Back to where the distance is the limit, between the dense points (after a sharp
             # bend the distance can shrink between them: then no further than the point).
             before = math.dist(last, dense[index - 1])
             fraction = min(1.0, max(0.0, (limit - before) / (distance - before)))
-            points.append(_lerp(dense[index - 1], point, fraction))
+            points.append(lerp(dense[index - 1], point, fraction))
             indices.append(index)
-            heading = _heading(last, points[-1])
+            heading = heading_to(last, points[-1])
 
     points.append(dense[-1])
 
@@ -342,26 +342,3 @@ def _recorded(polyline: list[Point], spacing: float) -> list[Point]:
             )
 
     return points
-
-
-def _heading(a: Point, b: Point) -> float:
-    return math.atan2(b[1] - a[1], b[0] - a[0])
-
-
-def _turn(a: float, b: float) -> float:
-    return (b - a + math.pi) % math.tau - math.pi
-
-
-def _lerp(a: Point, b: Point, fraction: float) -> Point:
-    return a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction
-
-
-def _project(point: Point, a: Point, b: Point) -> tuple[float, float]:
-    """Distance of the point to the segment a–b and the fraction along it of the nearest point."""
-
-    abx, abz = b[0] - a[0], b[1] - a[1]
-    length_squared = abx * abx + abz * abz
-    fraction = ((point[0] - a[0]) * abx + (point[1] - a[1]) * abz) / length_squared
-    fraction = min(max(fraction, 0.0), 1.0)
-
-    return math.hypot(point[0] - a[0] - fraction * abx, point[1] - a[1] - fraction * abz), fraction

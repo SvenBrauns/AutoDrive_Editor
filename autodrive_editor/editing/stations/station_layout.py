@@ -11,15 +11,16 @@ joins it.
 """
 
 import math
-import string
 from dataclasses import dataclass
 from itertools import pairwise
 
+from autodrive_editor.editing import marker_pattern
 from autodrive_editor.editing.commands.add_route import AddRouteCommand
+from autodrive_editor.editing.geometry import line_length
 from autodrive_editor.editing.junctions.junction import stem_poses
 from autodrive_editor.editing.path_shapes import spaced_points
 from autodrive_editor.editing.planned_piece import PlannedPiece
-from autodrive_editor.editing.routes.route_nodes import _recorded
+from autodrive_editor.editing.routes.route_nodes import recorded_points
 from autodrive_editor.editing.stations.fill_type_names import fill_type_name
 from autodrive_editor.file_io.navigation_costmap import BLOCKED_VALUE, NavigationCostmap
 from autodrive_editor.file_io.savegame_stations import Stop, StopKind
@@ -88,7 +89,6 @@ class StopChoice:
 # there and a number, as in "VK-{building}", "{n:03}-{type}" or "{fill}-{action}". Groups are
 # patterns too, without the number.
 DEFAULT_PATTERN = "{building} ({type})"
-PATTERN_FIELDS = {"building", "type", "fill", "action", "n"}
 # Values to try a pattern with.
 EXAMPLE_FIELDS = {"building": "Building", "type": "Type", "fill": "Fill", "action": "load"}
 # Productions are named as course authors do: "Diesel-abladen" in "prod.Destillerie".
@@ -122,22 +122,7 @@ def default_group(kind: StopKind) -> str:
 
 
 def pattern_problem(pattern: str, group: bool = False) -> str | None:
-    """What is wrong with a marker name pattern (or a group pattern, which has no {n}), or
-    None."""
-
-    try:
-        names = {name for _, name, _, _ in string.Formatter().parse(pattern) if name is not None}
-        unknown = names - (PATTERN_FIELDS - {"n"} if group else PATTERN_FIELDS)
-
-        if unknown:
-            return tr("Unknown placeholder {{{name}}}", name=sorted(unknown)[0])
-
-        if not _format(pattern, EXAMPLE_FIELDS, 1).strip():
-            return tr("A marker name pattern must not be empty.")
-    except (ValueError, TypeError):
-        return tr("The pattern “{pattern}” is not valid.", pattern=pattern)
-
-    return None
+    return marker_pattern.pattern_problem(pattern, EXAMPLE_FIELDS, group)
 
 
 def marker_names(
@@ -219,9 +204,9 @@ def lane_points(
 
     y = stop.position[1]
     before, after = lane_line(stop, settings, heading, start, end)
-    space = spaced_points if start is None and end is None else _recorded
-    first = space(before, settings.spacing) if _length(before) > 0 else [before[-1]]
-    second = space(after, settings.spacing)[1:] if _length(after) > 0 else []
+    space = spaced_points if start is None and end is None else recorded_points
+    first = space(before, settings.spacing) if line_length(before) > 0 else [before[-1]]
+    second = space(after, settings.spacing)[1:] if line_length(after) > 0 else []
     # The marker node exactly at its place, not where the spacing would put it.
     points = [(px, y, pz) for px, pz in first[:-1] + [after[0]] + second]
 
@@ -284,10 +269,6 @@ def _split(line: list, distance: float) -> tuple[list, list]:
     return line, line[-1:]
 
 
-def _length(line: list) -> float:
-    return sum(math.dist(a, b) for a, b in pairwise(line))
-
-
 def plan_stations(choices: list[StopChoice], settings: StationSettings) -> PlannedPiece:
     piece = PlannedPiece()
 
@@ -317,9 +298,7 @@ def stations_command(
 ) -> AddRouteCommand:
     """The edit that adds the lanes and their markers, a joined end on its node."""
 
-    new_nodes, connections, markers = lane_parts(
-        choices, settings, max(autodrive_data.nodes, default=0) + 1
-    )
+    new_nodes, connections, markers = lane_parts(choices, settings, autodrive_data.next_node_id)
 
     return AddRouteCommand(
         tr("Create station lanes"), autodrive_data, new_nodes, connections, markers
