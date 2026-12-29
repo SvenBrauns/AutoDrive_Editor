@@ -178,9 +178,8 @@ class VehicleParkingController(QObject):
         """Each vehicle followed by the implements attached to it."""
 
         install = self.settings.install_folder
-        game_folder = self.settings.game_folder
         install_path = install.path if install is not None else None
-        mods_path = game_folder.mods_directory if game_folder is not None else None
+        mods_path = self.settings.mods_directory
         infos = {v.unique_id: store_info(v.filename, install_path, mods_path) for v in vehicles}
         names = {}
 

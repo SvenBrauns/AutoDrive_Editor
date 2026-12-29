@@ -63,7 +63,7 @@ class MarkerOperation(EditOperation):
             None,
             self._suggested_group(autodrive_data),
             autodrive_data.marker_group_names(),
-            self._taken_names(autodrive_data),
+            autodrive_data.marker_names(),
         )
 
         if values is None:
@@ -106,7 +106,7 @@ class MarkerOperation(EditOperation):
             marker,
             marker.group,
             autodrive_data.marker_group_names(),
-            self._taken_names(autodrive_data, except_node_id=node_id),
+            autodrive_data.marker_names(except_node_id=node_id),
         )
 
         if values is None or values == (marker.name, marker.group):
@@ -287,15 +287,3 @@ class MarkerOperation(EditOperation):
             return self.last_group
 
         return self.DEFAULT_GROUP if self.DEFAULT_GROUP in groups else groups[0]
-
-    @staticmethod
-    def _taken_names(
-        autodrive_data: AutoDriveData, except_node_id: int | None = None
-    ) -> set[tuple[str, str]]:
-        """Names are unique within a group, not across groups."""
-
-        return {
-            (marker.name, marker.group)
-            for node_id, marker in autodrive_data.markers.items()
-            if node_id != except_node_id
-        }

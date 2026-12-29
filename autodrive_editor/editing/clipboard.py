@@ -79,7 +79,7 @@ def nodes_for_paste(
             )
         )
 
-    taken = {(marker.name, marker.group) for marker in autodrive_data.markers.values()}
+    taken = autodrive_data.marker_names()
     markers = []
 
     for original in content.markers:

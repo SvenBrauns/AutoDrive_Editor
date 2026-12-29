@@ -54,19 +54,10 @@ def test_debug_dock_refreshes_on_zoom(window, qapp):
     window.debug_dock.show()
     qapp.processEvents()
 
-    zoom_levels = []
-    original = window.debug_dock.set_view_state
-
-    def record(**kwargs):
-        zoom_levels.append(kwargs["zoom_level"])
-        original(**kwargs)
-
-    window.debug_dock.set_view_state = record
-
     window.view.set_zoom_level(2.0)
     qapp.processEvents()
 
-    assert zoom_levels and zoom_levels[-1] == pytest.approx(2.0)
+    assert float(window.debug_dock.values["zoom"].text()) == pytest.approx(2.0)
 
 
 def test_load_xml_reports_waypoint_count(loaded_window):

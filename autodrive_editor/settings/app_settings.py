@@ -121,6 +121,10 @@ class AppSettings:
 
         return GameFolder(value) if value else None
 
+    @property
+    def mods_directory(self) -> Path | None:
+        return self.game_folder.mods_directory if self.game_folder is not None else None
+
     def set_game_folder(self, path: str | Path | None):
         self._store(self.GAME_FOLDER_KEY, str(Path(path)) if path else "")
 

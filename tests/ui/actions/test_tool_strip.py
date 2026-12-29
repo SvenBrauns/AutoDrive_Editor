@@ -58,7 +58,7 @@ def test_debug_dock_shows_move_tool_name(window, qapp):
     tool_button(window, "Move").click()
     qapp.processEvents()
 
-    assert window.debug_dock.interaction_mode_value.text() == "Move nodes"
+    assert window.debug_dock.values["interaction_mode"].text() == "Move nodes"
 
 
 def test_tool_buttons_follow_mode_changes_from_code(window):

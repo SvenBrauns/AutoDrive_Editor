@@ -144,6 +144,15 @@ class AutoDriveData:
     def find_marker_group(self, name: str) -> MarkerGroup | None:
         return next((group for group in self.marker_groups if group.name == name), None)
 
+    def marker_names(self, except_node_id: int | None = None) -> set[tuple[str, str]]:
+        """(name, group) of the markers: names are unique within a group, not across groups."""
+
+        return {
+            (marker.name, marker.group)
+            for node_id, marker in self.markers.items()
+            if node_id != except_node_id
+        }
+
     def marker_group_names(self) -> list[str]:
         """All group names: the group list plus groups only named on
         markers, without duplicates."""

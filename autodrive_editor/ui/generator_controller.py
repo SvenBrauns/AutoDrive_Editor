@@ -229,11 +229,10 @@ class GeneratorController(QObject):
         self._show_roads(self._roads_shown)
 
     def ask_parking_settings(self, areas, autodrive_data):
-        taken_names = {(marker.name, marker.group) for marker in autodrive_data.markers.values()}
         dialog = ParkingSpotDialog(
             areas,
             autodrive_data.marker_group_names(),
-            taken_names,
+            autodrive_data.marker_names(),
             self.settings,
             parent=self.window,
         )
@@ -241,12 +240,11 @@ class GeneratorController(QObject):
         return self._run_area_dialog(dialog, areas)
 
     def ask_silo_settings(self, areas, autodrive_data):
-        taken_names = {(marker.name, marker.group) for marker in autodrive_data.markers.values()}
         dialog = SiloDialog(
             areas,
             self.scene_renderer.costmap,
             autodrive_data.marker_group_names(),
-            taken_names,
+            autodrive_data.marker_names(),
             self.settings,
             parent=self.window,
         )
@@ -274,12 +272,11 @@ class GeneratorController(QObject):
         return dialog.settings if accepted else None
 
     def ask_station_choices(self, stops, autodrive_data):
-        taken_names = {(marker.name, marker.group) for marker in autodrive_data.markers.values()}
         headings = self.scene_renderer.stop_headings
         dialog = StationDialog(
             stops,
             [headings.get(stop, stop.heading) for stop in stops],
-            taken_names,
+            autodrive_data.marker_names(),
             autodrive_data,
             self.settings,
             parent=self.window,
@@ -382,18 +379,19 @@ class GeneratorController(QObject):
         if self.roads.settings.mode != RoadMode.CLICK_ROAD:
             return None
 
-        position = self.view.mapToScene(view_position)
-        reach = self.STOP_CLICK_TOLERANCE / self.view.zoom_level
-
-        return self.roads.road_at(position.x(), position.y(), reach)
+        return self.roads.road_at(*self._click_area(view_position))
 
     def _create_road_at(self, view_position) -> bool:
-        position = self.view.mapToScene(view_position)
+        area = self._click_area(view_position)
+
+        return self._build_roads(RoadMode.CLICK_ROAD, lambda: self.roads.create_at(*area))
+
+    def _click_area(self, view_position) -> tuple[float, float, float]:
+        """x, z and how far around it a click reaches."""
+
         reach = self.STOP_CLICK_TOLERANCE / self.view.zoom_level
 
-        return self._build_roads(
-            RoadMode.CLICK_ROAD, lambda: self.roads.create_at(position.x(), position.y(), reach)
-        )
+        return *self.view.mapToScene(view_position).toTuple(), reach
 
     def _build_roads(self, mode: RoadMode, create) -> bool:
         operation = self.roads
@@ -418,9 +416,7 @@ class GeneratorController(QObject):
         }[self.roads.settings.mode]
 
     def _get_shed_at(self, view_position):
-        scene_position = self.view.mapToScene(view_position)
-
-        return self.scene_renderer.get_shed_at(scene_position.x(), scene_position.y())
+        return self.scene_renderer.get_shed_at(*self.view.mapToScene(view_position).toTuple())
 
     def _get_shed_name_at(self, view_position) -> str:
         area = self._get_shed_at(view_position)
@@ -447,9 +443,7 @@ class GeneratorController(QObject):
         return True
 
     def _get_silo_at(self, view_position):
-        scene_position = self.view.mapToScene(view_position)
-
-        return self.scene_renderer.get_silo_at(scene_position.x(), scene_position.y())
+        return self.scene_renderer.get_silo_at(*self.view.mapToScene(view_position).toTuple())
 
     def _get_silo_name_at(self, view_position) -> str:
         area = self._get_silo_at(view_position)
@@ -469,12 +463,7 @@ class GeneratorController(QObject):
             )
 
     def _get_station_stops_at(self, view_position):
-        scene_position = self.view.mapToScene(view_position)
-        tolerance = self.STOP_CLICK_TOLERANCE / self.view.zoom_level
-
-        return self.scene_renderer.get_station_stops_at(
-            scene_position.x(), scene_position.y(), tolerance
-        )
+        return self.scene_renderer.get_station_stops_at(*self._click_area(view_position))
 
     def _get_station_name_at(self, view_position) -> str:
         names = dict.fromkeys(

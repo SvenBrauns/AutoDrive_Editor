@@ -71,8 +71,7 @@ class MapImportController(QObject):
     def reimport(self, maps: list[CachedMap]) -> bool:
         """Settings → Maps → Re-import: reads the maps from their mods again."""
 
-        game_folder = self.settings.game_folder
-        mods = game_folder.mods_directory if game_folder is not None else None
+        mods = self.settings.mods_directory
         base_maps = self._read_base_game_maps()
         found, missing = [], []
 
@@ -99,8 +98,7 @@ class MapImportController(QObject):
         if cached is None or cached.source_key in self.postponed_updates:
             return
 
-        game_folder = self.settings.game_folder
-        mods = game_folder.mods_directory if game_folder is not None else None
+        mods = self.settings.mods_directory
         found = find_import_source(cached, mods, self._read_base_game_maps())
 
         if found is None:
@@ -220,8 +218,7 @@ class MapImportController(QObject):
         self._import_maps([found], show_now=False)
 
     def _find_map(self, source: ConfigSource) -> MapSource | None:
-        game_folder = self.settings.game_folder
-        mods = game_folder.mods_directory if game_folder is not None else None
+        mods = self.settings.mods_directory
         base_maps = self._read_base_game_maps()
 
         try:
@@ -267,8 +264,7 @@ class MapImportController(QObject):
     def _choose_map_mod(self) -> MapMod | None:
         """A map mod chosen in a file dialog; None if cancelled or not a map mod."""
 
-        game_folder = self.settings.game_folder
-        start = str(game_folder.mods_directory) if game_folder is not None else ""
+        start = str(self.settings.mods_directory or "")
 
         filename, _ = QFileDialog.getOpenFileName(
             self.window, tr("Import map mod"), start, tr("Mod archive (*.zip)")
