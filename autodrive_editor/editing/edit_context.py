@@ -4,10 +4,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, QPoint, Signal
 
 from autodrive_editor.editing.edit_history import EditHistory
-from autodrive_editor.model.autodrive_data import AutoDriveData
+from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
 from autodrive_editor.terrain.terrain_follower import TerrainHeightProvider
 
 if TYPE_CHECKING:
@@ -51,3 +51,20 @@ class EditOperation(QObject):
         self.terrain_height_at = context.terrain_height_at
         self.snap_point = context.snap_point
         self.grid_rotation = context.grid_rotation
+
+    def editable_data(self) -> AutoDriveData | None:
+        """The loaded data, or None while a drag locks it."""
+
+        return None if self.edit_history.history_locked else self.autodrive_data_provider()
+
+    def editable_node_at(self, view_position: QPoint) -> tuple[AutoDriveData, NodeData] | None:
+        """The loaded data and the node at the view position, if there is one to edit."""
+
+        autodrive_data = self.editable_data()
+
+        if autodrive_data is None:
+            return None
+
+        node = self.selection_coordinator.get_node_at(view_position)
+
+        return None if node is None else (autodrive_data, node)

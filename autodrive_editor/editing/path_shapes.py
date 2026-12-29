@@ -9,11 +9,10 @@ from dataclasses import dataclass
 from enum import Enum
 from itertools import pairwise
 
+from autodrive_editor.editing.geometry import Point, lerp
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import REGULAR_FLAG
 from autodrive_editor.model.connections import ConnectionType
-
-Point = tuple[float, float]
 
 # Polyline points per curve. Enough for an error of about 1 cm on an arc with
 # a radius of 500 m.
@@ -52,12 +51,12 @@ def default_handles(
 
     if shape == PathShape.BEZIER:
         if control_points == 1:
-            return [_lerp(start, end, 0.5)]
+            return [lerp(start, end, 0.5)]
 
-        return [_lerp(start, end, 1 / 3), _lerp(start, end, 2 / 3)]
+        return [lerp(start, end, 1 / 3), lerp(start, end, 2 / 3)]
 
     if shape == PathShape.ARC:
-        middle_x, middle_z = _lerp(start, end, 0.5)
+        middle_x, middle_z = lerp(start, end, 0.5)
         return [(middle_x - (z1 - z0) / 4, middle_z + (x1 - x0) / 4)]
 
     return []
@@ -160,12 +159,8 @@ def spaced_points(polyline: list[Point], spacing: float) -> list[Point]:
 
         fraction = (target - walked) / segment_lengths[segment_index]
 
-        points.append(_lerp(polyline[segment_index], polyline[segment_index + 1], fraction))
+        points.append(lerp(polyline[segment_index], polyline[segment_index + 1], fraction))
 
     points.append(polyline[-1])
 
     return points
-
-
-def _lerp(a: Point, b: Point, fraction: float) -> Point:
-    return a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction

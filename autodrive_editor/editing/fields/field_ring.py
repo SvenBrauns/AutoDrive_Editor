@@ -9,7 +9,7 @@ from PySide6.QtGui import QPainterPath, QPainterPathStroker, QPolygonF
 
 from autodrive_editor.editing.fields.field_outline import signed_area, straightened
 from autodrive_editor.editing.path_shapes import Point
-from autodrive_editor.editing.routes.route_nodes import _recorded
+from autodrive_editor.editing.routes.route_nodes import recorded_points
 from autodrive_editor.model.autodrive_data import SUBPRIO_FLAG
 
 # Radius of the outer corners of a ring, in metres. Parts of a field too narrow for it get no ring.
@@ -104,7 +104,7 @@ def _nodes(points: list[Point], options: FieldRingOptions) -> list[Point]:
     (x0, z0), (x1, z1) = points[start - 1], points[start]
     middle = (x0 + x1) / 2, (z0 + z1) / 2
 
-    recorded = _recorded([middle, *points[start:], *points[:start], middle], options.spacing)
+    recorded = recorded_points([middle, *points[start:], *points[:start], middle], options.spacing)
     nodes = recorded[:1]
 
     for point in recorded[1:-1]:

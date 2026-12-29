@@ -4,9 +4,11 @@ import pytest
 from game_folder_helpers import add_routes, add_savegame, make_game_folder
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFileDialog
 
-from autodrive_editor.file_io.autodrive_xml import ConfigFormat
+from autodrive_editor.editing.commands.add_route import AddRouteCommand
+from autodrive_editor.file_io.autodrive_xml import AutoDriveXmlReader, ConfigFormat
 from autodrive_editor.game.game_folder import GameFolder
 from autodrive_editor.game.savegame_info import savegames
+from autodrive_editor.model.autodrive_data import NodeData
 from autodrive_editor.ui.dialogs.list_choice_dialog import ListChoiceDialog
 from autodrive_editor.ui.dialogs.open_dialog import OpenDialog
 from autodrive_editor.ui.panels.open_screen import OpenLists
@@ -50,7 +52,7 @@ def test_open_lists_routes_and_loads_the_chosen_one(game_window):
     assert source.map_name == "NF_Marsch_4fach_oG"
     assert source.display_name == "NF Marsch"
     assert len(game_window.project_coordinator.autodrive_data) == 3
-    assert game_window.windowTitle() == "AutoDrive FS25 Editor – NF Marsch (Route)[*]"
+    assert "NF Marsch" in game_window.windowTitle()
 
 
 def test_routes_with_missing_files_are_not_offered(game_window):
@@ -91,8 +93,6 @@ def test_open_loads_the_autodrive_config_of_a_savegame(game_window):
     assert source.format == ConfigFormat.SAVEGAME
     assert source.map_name == "LS25_X"
     assert source.display_name == "savegame1 – Mein Spielstand"
-    title = "AutoDrive FS25 Editor – savegame1 – Mein Spielstand (Savegame)[*]"
-    assert game_window.windowTitle() == title
 
 
 def test_savegame_without_autodrive_opens_empty_and_save_creates_the_config(game_window):
@@ -109,6 +109,23 @@ def test_savegame_without_autodrive_opens_empty_and_save_creates_the_config(game
     game_window.files.save_xml()
 
     assert (directory / "AutoDrive_config.xml").is_file()
+
+
+def test_autosave_of_a_savegame_without_autodrive_is_restored(game_window):
+    directory = add_savegame(game_window.folder, 4, "Neu", "LS25 X", "", False)
+    game_window.choose("Neu")
+    game_window.files.open()
+    data = game_window.project_coordinator.autodrive_data
+    game_window.edit_history.push(AddRouteCommand("Create", data, [NodeData(1, 5, 0, 5)], []))
+    game_window.files.autosave()
+
+    game_window.files._ask_restore_autosave = lambda info: True
+    game_window.files.offer_autosave_restore()
+
+    assert game_window.project_coordinator.autodrive_data is not data
+    assert len(game_window.project_coordinator.autodrive_data) == 1
+    assert game_window.files.save_xml()
+    assert len(AutoDriveXmlReader.load(directory / "AutoDrive_config.xml")) == 1
 
 
 def test_without_savegames_the_list_explains_it(game_window):
@@ -178,12 +195,6 @@ def test_broken_file_is_reported_instead_of_crashing(game_window, tmp_path, monk
     game_window.files._load_config(broken)
 
     assert "FS25" in messages[0]
-
-
-def test_file_menu_offers_one_open_entry(window):
-    texts = [action.text() for action in window.menuBar().actions()[0].menu().actions()]
-
-    assert texts[:2] == ["Open…", "Open recent"]
 
 
 # --- the dialogs -----------------------------------------------------------

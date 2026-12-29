@@ -2,121 +2,76 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDockWidget, QFormLayout, QGroupBox, QLabel, QVBoxLayout, QWidget
 
 from autodrive_editor.i18n import tr
-from autodrive_editor.ui.tools.interaction_mode import InteractionMode
+from autodrive_editor.rendering.scene_renderer import SceneRenderer
+from autodrive_editor.ui.map_view.map_view import MapView
 
 
 class DebugDock(QDockWidget):
-    """Dock with view and renderer numbers for debugging."""
+    """Dock with view and renderer numbers for debugging, up to date while it is visible."""
 
-    EMPTY_VALUE = "-"
+    TITLES = {
+        "interaction_mode": tr("Interaction mode:"),
+        "zoom": "Zoom:",
+        "rotation": tr("Rotation:"),
+        "visible_rect": tr("Visible area:"),
+        "total_nodes": tr("Total nodes:"),
+        "total_connections": tr("Total connections:"),
+        "selected_nodes": tr("Selected nodes:"),
+        "drawn_markers": tr("Visible markers:"),
+        "drawn_arrows": tr("Drawn arrows:"),
+        "cached_tiles": tr("Cached map tiles:"),
+    }
 
-    def __init__(self, parent=None):
+    def __init__(self, view: MapView, scene_renderer: SceneRenderer, parent=None):
         super().__init__(tr("Debug info"), parent)
 
+        self.view = view
+        self.scene_renderer = scene_renderer
+
         self.setObjectName("debug_dock")
-
         self.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
-
-        self.setFeatures(
-            QDockWidget.DockWidgetClosable
-            | QDockWidget.DockWidgetMovable
-            | QDockWidget.DockWidgetFloatable
-        )
-
         self.setMinimumWidth(280)
 
-        self._create_content()
+        self.values = {name: QLabel("-") for name in self.TITLES}
+        group = QGroupBox(tr("Runtime"))
+        form = QFormLayout(group)
 
-    def _create_content(self):
-        self.interaction_mode_value = QLabel(self.EMPTY_VALUE)
+        for name, title in self.TITLES.items():
+            form.addRow(title, self.values[name])
 
-        self.zoom_value = QLabel(self.EMPTY_VALUE)
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.addWidget(group)
+        layout.addStretch(1)
+        self.setWidget(content)
 
-        self.rotation_value = QLabel(self.EMPTY_VALUE)
+        for signal in (
+            view.zoom_changed,
+            view.rotation_changed,
+            view.visible_scene_rect_changed,
+            view.interaction_mode_changed,
+            self.visibilityChanged,
+        ):
+            signal.connect(self.refresh)
 
-        self.visible_rect_value = QLabel(self.EMPTY_VALUE)
-
-        self.total_nodes_value = QLabel("0")
-
-        self.total_connections_value = QLabel("0")
-
-        self.selected_nodes_value = QLabel("0")
-
-        self.drawn_markers_value = QLabel("0")
-
-        self.drawn_arrows_value = QLabel("0")
-
-        self.cached_tiles_value = QLabel("0")
-
-        form_layout = QFormLayout()
-
-        form_layout.addRow(tr("Interaction mode:"), self.interaction_mode_value)
-
-        form_layout.addRow("Zoom:", self.zoom_value)
-
-        form_layout.addRow(tr("Rotation:"), self.rotation_value)
-
-        form_layout.addRow(tr("Visible area:"), self.visible_rect_value)
-
-        form_layout.addRow(tr("Total nodes:"), self.total_nodes_value)
-
-        form_layout.addRow(tr("Total connections:"), self.total_connections_value)
-
-        form_layout.addRow(tr("Selected nodes:"), self.selected_nodes_value)
-
-        form_layout.addRow(tr("Visible markers:"), self.drawn_markers_value)
-
-        form_layout.addRow(tr("Drawn arrows:"), self.drawn_arrows_value)
-
-        form_layout.addRow(tr("Cached map tiles:"), self.cached_tiles_value)
-
-        runtime_group = QGroupBox(tr("Runtime"))
-
-        runtime_group.setLayout(form_layout)
-
-        content_layout = QVBoxLayout()
-
-        content_layout.addWidget(runtime_group)
-
-        content_layout.addStretch(1)
-
-        content_widget = QWidget()
-
-        content_widget.setLayout(content_layout)
-
-        self.setWidget(content_widget)
-
-    def set_interaction_mode(self, interaction_mode: InteractionMode):
-        self.interaction_mode_value.setText(interaction_mode.display_name)
-
-    def set_view_state(self, zoom_level: float, rotation_angle: float, visible_rect):
-        self.zoom_value.setText(f"{zoom_level:.4f}")
-
-        self.rotation_value.setText(f"{rotation_angle:.2f}°")
-
-        if visible_rect is None:
-            self.visible_rect_value.setText(self.EMPTY_VALUE)
+    def refresh(self, *args):
+        if not self.isVisible():
             return
 
-        self.visible_rect_value.setText(
-            tr(
+        rect = self.view.get_visible_scene_rect()
+        values = {
+            "interaction_mode": self.view.interaction_mode.display_name,
+            "zoom": f"{self.view.zoom_level:.4f}",
+            "rotation": f"{self.view.rotation_angle:.2f}°",
+            "visible_rect": tr(
                 "X {left:.1f} to {right:.1f}\nZ {top:.1f} to {bottom:.1f}",
-                left=visible_rect.left(),
-                right=visible_rect.right(),
-                top=visible_rect.top(),
-                bottom=visible_rect.bottom(),
-            )
-        )
+                left=rect.left(),
+                right=rect.right(),
+                top=rect.top(),
+                bottom=rect.bottom(),
+            ),
+            **self.scene_renderer.get_debug_state(),
+        }
 
-    def set_renderer_state(self, debug_state: dict):
-        self.total_nodes_value.setText(str(debug_state["total_nodes"]))
-
-        self.total_connections_value.setText(str(debug_state["total_connections"]))
-
-        self.selected_nodes_value.setText(str(debug_state["selected_nodes"]))
-
-        self.drawn_markers_value.setText(str(debug_state["drawn_markers"]))
-
-        self.drawn_arrows_value.setText(str(debug_state["drawn_arrows"]))
-
-        self.cached_tiles_value.setText(str(debug_state["cached_tiles"]))
+        for name, value in values.items():
+            self.values[name].setText(str(value))

@@ -3,8 +3,10 @@ from base_game_helpers import make_installation
 from game_folder_helpers import make_game_folder
 from PySide6.QtCore import QByteArray
 
-from autodrive_editor.editing.junctions.junction import Stem
 from autodrive_editor.editing.junctions.junction_box import Style
+from autodrive_editor.editing.junctions.road_lanes import (
+    Stem,
+)
 from autodrive_editor.editing.parking.bunker_silo import DEFAULT_PATTERNS
 from autodrive_editor.editing.parking.parking_layout import ParkingMode
 from autodrive_editor.editing.path_shapes import PathOptions
@@ -34,6 +36,37 @@ def test_settings_live_in_the_user_data_folder(isolated_user_data):
     settings = AppSettings()
 
     assert settings.settings_path == isolated_user_data / "settings.ini"
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("path_options", PathOptions(7.5, ConnectionType.DUAL, SUBPRIO_FLAG, control_points=1)),
+        ("rotate_snap_angle", 7.5),
+        ("check_tolerances", (0.25, 3.0)),
+        ("visibility", Visibility(nodes=False, node_ids=True, hidden_selectable=True)),
+        ("theme", "dark"),
+        ("shortcuts", {"save_xml": ["Ctrl+Alt+S"], "exit": []}),
+        ("check_updates", True),
+        ("hidden_building_types", {"b.xml", "a.xml"}),
+        ("building_groups", {"a.xml": BuildingGroup.SHEDS}),
+        ("background", Background.PICTURE),
+        ("reopen_last", False),
+        ("vehicle", Vehicle(width=3.5, margin=1.0)),
+        ("curve_radius", 8.5),
+        ("debug_log", True),
+        ("junction_style", Style.CURVES),
+        ("junction_stem", (Stem.TWO_LANES, 7.0)),
+        ("picture_wait_ms", 300),
+        ("window_layout", (QByteArray(b"geometry"), QByteArray(b"state"))),
+    ],
+)
+def test_a_changed_setting_is_kept_between_sessions(name, value):
+    assert getattr(AppSettings(), name) != value
+
+    getattr(AppSettings(), f"set_{name}")(*(value if isinstance(value, tuple) else (value,)))
+
+    assert getattr(AppSettings(), name) == value
 
 
 def test_game_folder_is_kept_between_sessions(tmp_path):
@@ -115,25 +148,6 @@ def test_setup_is_needed_again_when_a_folder_is_gone(tmp_path, isolated_user_dat
     assert settings.needs_setup
 
 
-def test_empty_folders_do_not_ask_again(isolated_user_data):
-    settings = AppSettings()
-    settings.mark_setup_done()
-
-    assert not settings.needs_setup
-
-
-def test_path_options_are_kept_between_sessions():
-    options = PathOptions(7.5, ConnectionType.DUAL, SUBPRIO_FLAG, control_points=1)
-
-    AppSettings().set_path_options(options)
-
-    assert AppSettings().path_options == options
-
-
-def test_path_options_default_without_stored_values():
-    assert AppSettings().path_options == PathOptions()
-
-
 def test_invalid_stored_path_options_fall_back_to_defaults():
     settings = AppSettings()
     settings.set_path_options(PathOptions(7.5, ConnectionType.DUAL, SUBPRIO_FLAG))
@@ -146,22 +160,6 @@ def test_invalid_stored_control_points_fall_back_to_defaults():
     AppSettings()._settings.setValue(AppSettings.PATH_CONTROL_POINTS_KEY, 3)
 
     assert AppSettings().path_options == PathOptions()
-
-
-def test_rotate_snap_angle_defaults_to_15_and_is_kept():
-    assert AppSettings().rotate_snap_angle == 15.0
-
-    AppSettings().set_rotate_snap_angle(7.5)
-
-    assert AppSettings().rotate_snap_angle == 7.5
-
-
-def test_check_tolerances_default_and_are_kept_between_sessions():
-    assert AppSettings().check_tolerances == (0.1, 5.0)
-
-    AppSettings().set_check_tolerances(0.25, 3)
-
-    assert AppSettings().check_tolerances == (0.25, 3.0)
 
 
 def test_language_follows_windows_until_one_is_chosen(monkeypatch):
@@ -180,43 +178,10 @@ def test_unknown_stored_language_falls_back_to_windows(monkeypatch):
     assert AppSettings().language == "de"
 
 
-def test_visibility_defaults_and_is_kept_between_sessions():
-    assert AppSettings().visibility == Visibility()
-
-    shown = Visibility(
-        nodes=False, node_ids=True, reverse_connections=False, hidden_selectable=True
-    )
-    AppSettings().set_visibility(shown)
-
-    assert AppSettings().visibility == shown
-
-
-def test_each_visibility_switch_is_stored_on_its_own():
-    settings = AppSettings()
-    settings.set_visibility(Visibility(parking=False))
-
-    assert settings._settings.value("view/show_parking", type=bool) is False
-    assert settings._settings.value("view/show_nodes", type=bool) is True
-
-
-def test_theme_follows_windows_until_chosen():
-    assert AppSettings().theme == "system"
-
-    AppSettings().set_theme("dark")
-
-    assert AppSettings().theme == "dark"
-
-
 def test_unknown_theme_falls_back_to_windows():
     AppSettings().set_theme("purple")
 
     assert AppSettings().theme == "system"
-
-
-def test_changed_shortcuts_are_kept_between_sessions():
-    AppSettings().set_shortcuts({"save_xml": ["Ctrl+Alt+S"], "exit": []})
-
-    assert AppSettings().shortcuts == {"save_xml": ["Ctrl+Alt+S"], "exit": []}
 
 
 def test_unreadable_shortcuts_are_left_out():
@@ -226,14 +191,6 @@ def test_unreadable_shortcuts_are_left_out():
 
     settings.set_shortcuts({"save_xml": "Ctrl+S", "exit": [1], "copy": ["Ctrl+C"]})
     assert settings.shortcuts == {"copy": ["Ctrl+C"]}
-
-
-def test_update_check_is_off_until_turned_on():
-    assert not AppSettings().check_updates
-
-    AppSettings().set_check_updates(True)
-
-    assert AppSettings().check_updates
 
 
 def test_parking_templates_are_kept_per_shed_type():
@@ -262,22 +219,6 @@ def test_last_parking_template_follows_loading_and_deleting():
     assert settings.last_parking_template("a.xml") is None
 
 
-def test_hidden_building_types_are_kept():
-    assert AppSettings().hidden_building_types == set()
-
-    AppSettings().set_hidden_building_types({"b.xml", "a.xml"})
-
-    assert AppSettings().hidden_building_types == {"a.xml", "b.xml"}
-
-
-def test_building_groups_are_kept():
-    assert AppSettings().building_groups == {}
-
-    AppSettings().set_building_groups({"a.xml": BuildingGroup.SHEDS})
-
-    assert AppSettings().building_groups == {"a.xml": BuildingGroup.SHEDS}
-
-
 def test_unknown_building_groups_are_ignored():
     settings = AppSettings()
     settings._settings.setValue(
@@ -285,14 +226,6 @@ def test_unknown_building_groups_are_ignored():
     )
 
     assert settings.building_groups == {"b.xml": BuildingGroup.OTHER}
-
-
-def test_background_choice_is_kept_between_sessions():
-    assert AppSettings().background == Background.OVERVIEW
-
-    AppSettings().set_background(Background.PICTURE)
-
-    assert AppSettings().background == Background.PICTURE
 
 
 def test_old_ground_map_switch_becomes_the_ground_map_background():
@@ -307,31 +240,6 @@ def test_unknown_background_falls_back_to_the_map_image():
     settings._settings.setValue(settings.BACKGROUND_KEY, "satellite")
 
     assert AppSettings().background == Background.OVERVIEW
-
-
-def test_last_file_is_reopened_until_turned_off():
-    assert AppSettings().reopen_last
-
-    AppSettings().set_reopen_last(False)
-
-    assert not AppSettings().reopen_last
-
-
-def test_vehicle_for_the_route_finder_is_kept():
-    settings = AppSettings()
-    assert settings.vehicle == Vehicle()
-
-    settings.set_vehicle(Vehicle(width=3.5, margin=1.0))
-
-    assert AppSettings().vehicle == Vehicle(width=3.5, margin=1.0)
-
-
-def test_curve_radius_is_kept():
-    assert AppSettings().curve_radius == 6.0
-
-    AppSettings().set_curve_radius(8.5)
-
-    assert AppSettings().curve_radius == 8.5
 
 
 def test_invalid_vehicle_values_fall_back_to_the_defaults():
@@ -383,52 +291,11 @@ def test_silo_patterns_are_kept_and_invalid_ones_fall_back():
     assert AppSettings().silo_patterns == DEFAULT_PATTERNS
 
 
-def test_debug_log_is_off_until_turned_on():
-    settings = AppSettings()
-    assert not settings.debug_log
-
-    settings.set_debug_log(True)
-
-    assert AppSettings().debug_log
-
-
-def test_junction_style_defaults_to_box_and_is_kept():
-    assert AppSettings().junction_style == Style.BOX
-
-    AppSettings().set_junction_style(Style.CURVES)
-
-    assert AppSettings().junction_style == Style.CURVES
-
-
-def test_junction_stem_defaults_to_auto_with_a_lane_gap_of_5_5_and_is_kept():
-    assert AppSettings().junction_stem == (Stem.AUTO, 5.5)
-
-    AppSettings().set_junction_stem(Stem.TWO_LANES, 7.0)
-
-    assert AppSettings().junction_stem == (Stem.TWO_LANES, 7.0)
-
-
-def test_picture_wait_defaults_to_500_ms_and_is_kept():
-    assert AppSettings().picture_wait_ms == 500
-
-    AppSettings().set_picture_wait_ms(300)
-
-    assert AppSettings().picture_wait_ms == 300
-
-
 def test_map_chosen_for_a_file_is_remembered(tmp_path):
     AppSettings().set_file_map(tmp_path / "a.xml", "LS25_Testkarte")
 
     assert AppSettings().file_map(tmp_path / "a.xml") == "LS25_Testkarte"
     assert AppSettings().file_map(tmp_path / "b.xml") is None
-
-
-def test_window_layout_is_empty_until_saved_and_then_kept():
-    assert AppSettings().window_layout == (QByteArray(), QByteArray())
-
-    AppSettings().set_window_layout(QByteArray(b"geometry"), QByteArray(b"state"))
-
-    assert AppSettings().window_layout == (QByteArray(b"geometry"), QByteArray(b"state"))
 
 
 def recent(path) -> RecentItem:

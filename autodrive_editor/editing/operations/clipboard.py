@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from autodrive_editor.editing.clipboard import ClipboardContent, copy_nodes, nodes_for_paste
-from autodrive_editor.editing.commands.paste_nodes import PasteNodesCommand
+from autodrive_editor.editing.commands.add_route import AddRouteCommand
 from autodrive_editor.editing.edit_context import EditContext, EditOperation
 from autodrive_editor.i18n import tr
 
@@ -58,9 +58,9 @@ class ClipboardOperation(EditOperation):
         copied coordinates. Nodes get the terrain height unless keep_heights is set
         (or at the copied coordinates). The pasted nodes become the selection."""
 
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if autodrive_data is None:
             return False
 
         if self.content is None:
@@ -77,7 +77,8 @@ class ClipboardOperation(EditOperation):
 
         nodes, markers = nodes_for_paste(self.content, autodrive_data, offset, height_at)
 
-        self.edit_history.push(PasteNodesCommand(autodrive_data, nodes, markers))
+        text = tr("Paste node") if len(nodes) == 1 else tr("Paste {count} nodes", count=len(nodes))
+        self.edit_history.push(AddRouteCommand(text, autodrive_data, nodes, [], markers))
 
         new_ids = {node.node_id for node in nodes}
         self.node_selection.replace(new_ids, min(new_ids))

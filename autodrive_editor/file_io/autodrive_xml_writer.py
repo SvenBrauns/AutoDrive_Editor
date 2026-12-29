@@ -11,10 +11,10 @@ Node ids are written without gaps from 1, in the order of the editor's
 ids; connections and markers are renumbered to match.
 """
 
-import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from autodrive_editor.file_io.atomic_write import write_atomic
 from autodrive_editor.file_io.autodrive_xml import ConfigFormat, ConfigSource
 from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
 
@@ -27,11 +27,12 @@ NEW_CONFIG_VERSION = "3.0.1.4"
 DECIMALS = {ConfigFormat.ROUTE_EXPORT: 2, ConfigFormat.SAVEGAME: 3}
 
 
-def save_config(data: AutoDriveData, source: ConfigSource):
-    """Writes the data into source.path in the format it was loaded from. A savegame config
-    that does not exist yet is created."""
+def save_config(data: AutoDriveData, source: ConfigSource, target: Path | None = None):
+    """Writes the data in the format it was loaded from into source.path, or into target with
+    everything else in the source file kept. A savegame config that does not exist yet is
+    created."""
 
-    is_new = not source.path.is_file()
+    is_new = source.format == ConfigFormat.SAVEGAME and not source.path.is_file()
     root = (
         _new_savegame_config(source.map_name or "") if is_new else ET.parse(source.path).getroot()
     )
@@ -48,7 +49,7 @@ def save_config(data: AutoDriveData, source: ConfigSource):
     if is_new:
         ET.indent(root, space="    ")
 
-    write_xml(source.path, root)
+    write_xml(target or source.path, root)
 
 
 def _new_savegame_config(map_name: str) -> ET.Element:
@@ -75,14 +76,10 @@ def write_route_export(data: AutoDriveData, path: Path):
 
 
 def write_xml(path: Path, root: ET.Element):
-    """Writes like the game does: UTF-8 with BOM and CRLF line ends. A
-    temporary file is replaced at the end, so a failed write keeps the old
-    file."""
+    """Writes like the game does: UTF-8 with BOM and CRLF line ends."""
 
     text = XML_DECLARATION + ET.tostring(root, encoding="unicode") + "\n"
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8-sig", newline="\r\n")
-    os.replace(temporary, path)
+    write_atomic(path, text.replace("\n", "\r\n").encode("utf-8-sig"))
 
 
 def _write_route_waypoints(

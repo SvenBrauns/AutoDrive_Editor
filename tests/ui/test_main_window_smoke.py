@@ -40,7 +40,7 @@ def test_measurement_clicks_create_complete_measurement(window, qapp):
 
 
 def test_grid_controls_update_grid_and_status(window):
-    controls = window.actions.grid_controls
+    controls = window.actions.top_toolbar.grid_controls
 
     controls.spacing_requested.emit(25.0)
     assert window.background_map.grid_spacing == 25.0
@@ -54,19 +54,10 @@ def test_debug_dock_refreshes_on_zoom(window, qapp):
     window.debug_dock.show()
     qapp.processEvents()
 
-    zoom_levels = []
-    original = window.debug_dock.set_view_state
-
-    def record(**kwargs):
-        zoom_levels.append(kwargs["zoom_level"])
-        original(**kwargs)
-
-    window.debug_dock.set_view_state = record
-
     window.view.set_zoom_level(2.0)
     qapp.processEvents()
 
-    assert zoom_levels and zoom_levels[-1] == pytest.approx(2.0)
+    assert float(window.debug_dock.values["zoom"].text()) == pytest.approx(2.0)
 
 
 def test_load_xml_reports_waypoint_count(loaded_window):
@@ -91,9 +82,7 @@ def test_area_selection_selects_nodes(loaded_window, qapp):
 def push_move(window, end_x):
     data = window.project_coordinator.autodrive_data
     node = data.get_node(1)
-    window.edit_history.push(
-        MoveNodesCommand(data, {1: (node.x, node.y, node.z)}, {1: (end_x, node.y, node.z)})
-    )
+    window.edit_history.push(MoveNodesCommand(data, {1: (end_x, node.y, node.z)}))
 
 
 def test_undo_actions_start_disabled(window):

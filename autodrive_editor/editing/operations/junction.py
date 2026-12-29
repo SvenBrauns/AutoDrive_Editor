@@ -1,29 +1,34 @@
 import logging
 import math
+import threading
 from collections.abc import Callable
-from dataclasses import dataclass
-from itertools import pairwise
+from dataclasses import dataclass, replace
 
 from PySide6.QtCore import Signal
 
 from autodrive_editor.editing.edit_context import EditContext, EditOperation
+from autodrive_editor.editing.geometry import line_length, point_ahead
 from autodrive_editor.editing.junctions.junction import (
-    BOTH,
     LANE_GAP,
     JunctionPlan,
+    junction_command,
+    plan_junction,
+    stem_poses,
+)
+from autodrive_editor.editing.junctions.junction_box import BoxPlan, Style, box_command, plan_box
+from autodrive_editor.editing.junctions.junction_curves import (
+    junction_distance,
+)
+from autodrive_editor.editing.junctions.road_lanes import (
+    BOTH,
     RoadLane,
     Stem,
     foot_on_lane,
     is_on_two_way_road,
-    junction_command,
-    junction_distance,
-    plan_junction,
     road_lanes,
     roads_across,
-    stem_poses,
     uses_two_lanes,
 )
-from autodrive_editor.editing.junctions.junction_box import BoxPlan, Style, box_command, plan_box
 from autodrive_editor.editing.operations.background_search import BackgroundSearch
 from autodrive_editor.editing.routes.dubins import Pose
 from autodrive_editor.editing.routes.route_finder import CURVE_RADIUS, RouteFinder, Vehicle
@@ -48,7 +53,7 @@ class JunctionPreview:
 
     @property
     def stem_length(self) -> float:
-        return sum(math.dist(a[:2], b[:2]) for a, b in pairwise(self.stem))
+        return line_length([pose[:2] for pose in self.stem])
 
 
 class JunctionOperation(EditOperation):
@@ -63,8 +68,6 @@ class JunctionOperation(EditOperation):
     road of two one-way lanes gets a box instead of the curves."""
 
     preview_changed = Signal()
-    # A search started or ended.
-    searching_changed = Signal(bool)
 
     def __init__(
         self,
@@ -97,7 +100,8 @@ class JunctionOperation(EditOperation):
         self._bending = False
         # Back in step 1 after an Undo: the junction follows the mouse without a pressed button.
         self._following = False
-        self._running: dict | None = None
+        # Cancels the running search.
+        self._running: threading.Event | None = None
         self._background = BackgroundSearch(self)
         # Pieces left out of the junction last added, shown until the next junction or Esc.
         self._added_gaps: list[tuple[tuple[float, float], tuple[float, float]]] = []
@@ -128,9 +132,9 @@ class JunctionOperation(EditOperation):
     def start(self, source_id: int, target_id: int, x: float, z: float) -> bool:
         """Starts a junction on the road through the connection."""
 
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked or self.is_searching:
+        if autodrive_data is None or self.is_searching:
             return False
 
         self._lanes = road_lanes(autodrive_data, source_id, target_id)
@@ -167,9 +171,8 @@ class JunctionOperation(EditOperation):
         autodrive_data = self.autodrive_data_provider()
         self._across = roads_across(autodrive_data, self._lanes, self._foot, heading)
         junction, plan = self._plan(heading, gap)
-        tip = (foot_x + length * math.cos(heading), foot_z + length * math.sin(heading))
-        distance = math.dist(self._foot, junction[:2])
-        tip = tip if length > distance else junction[:2]
+        on_stem = length > math.dist(self._foot, junction[:2])
+        tip = point_ahead(self._foot, heading, length) if on_stem else junction[:2]
         self._set_preview(plan, junction, tip, gap, None)
 
     def release(self) -> bool:
@@ -245,9 +248,9 @@ class JunctionOperation(EditOperation):
 
             return None if cancelled() else plan
 
-        cancelled = self._background.start(search, self._finish, self._failed)
-        self._running = {"cancelled": cancelled, "preview": preview}
-        self.searching_changed.emit(True)
+        self._running = self._background.start(
+            search, lambda plan: self._finish(preview, plan), self._failed
+        )
         self.status_changed.emit(tr("Searching the curves that do not fit…"))
 
         return True
@@ -278,7 +281,7 @@ class JunctionOperation(EditOperation):
         had_something = self.preview is not None or self._running is not None
 
         if self._running is not None:
-            self._running["cancelled"].set()
+            self._running.set()
 
         self._foot = None
         self._lanes = []
@@ -309,11 +312,7 @@ class JunctionOperation(EditOperation):
             self._lanes, self._foot, heading, self.curve_radius_provider(), gap
         )
 
-        return (
-            self._foot[0] + distance * math.cos(heading),
-            self._foot[1] + distance * math.sin(heading),
-            heading,
-        )
+        return (*point_ahead(self._foot, heading, distance), heading)
 
     def _set_preview(self, plan, junction: Pose, tip, gap: float, tip_id: int | None):
         stem = tuple(stem_poses(junction, tip, self.spacing_provider()))
@@ -366,20 +365,13 @@ class JunctionOperation(EditOperation):
 
     def _failed(self):
         self._running = None
-        self.searching_changed.emit(False)
         self.status_changed.emit(tr("The junction search failed. Details are in the log file"))
 
-    def _finish(self, plan: JunctionPlan | None):
+    def _finish(self, preview: JunctionPreview, plan: JunctionPlan | None):
         running, self._running = self._running, None
-        self.searching_changed.emit(False)
 
-        if plan is None or running is None or running["cancelled"].is_set():
-            return
-
-        preview = running["preview"]
-        self._add(
-            JunctionPreview(plan, preview.junction, preview.stem, preview.gap, preview.tip_id)
-        )
+        if plan is not None and not running.is_set():
+            self._add(replace(preview, plan=plan))
 
     def _add(self, preview: JunctionPreview) -> bool:
         autodrive_data = self.autodrive_data_provider()

@@ -19,6 +19,87 @@ from autodrive_editor.game.game_folder import GameFolder
 from autodrive_editor.game.game_installation import GAME_EXECUTABLE, GameInstallation
 from autodrive_editor.i18n import tr
 from autodrive_editor.settings.app_settings import AppSettings
+from autodrive_editor.ui.controls.inputs import note_label
+
+
+class FolderInput(QGroupBox):
+    """A folder with its status, and buttons to browse for it or to detect it. The folder type
+    (GameFolder or GameInstallation) says whether a folder is valid and finds the usual one."""
+
+    def __init__(
+        self,
+        folder_type,
+        folder: GameFolder | GameInstallation | None,
+        title: str,
+        label: str,
+        note: str,
+        browse_title: str,
+        valid_text: str,
+        invalid_text: str,
+        not_found_text: str,
+        usual_path: Path | None = None,
+        parent=None,
+    ):
+        super().__init__(title, parent)
+
+        self._folder_type = folder_type
+        self._browse_title = browse_title
+        self._texts = {True: valid_text, False: invalid_text}
+        self._not_found_text = not_found_text
+        self._usual_path = usual_path
+
+        self.path_input = QLineEdit(str(folder.path) if folder else "")
+        self.path_input.setPlaceholderText(str(usual_path or ""))
+        self.path_input.textChanged.connect(self._update_status)
+        self.status_label = QLabel()
+
+        browse_button = QPushButton(tr("Browse…"))
+        browse_button.clicked.connect(self._browse)
+        detect_button = QPushButton(tr("Detect automatically"))
+        detect_button.clicked.connect(self.detect)
+
+        folder_row = QHBoxLayout()
+        folder_row.addWidget(self.path_input, 1)
+        folder_row.addWidget(browse_button)
+        folder_row.addWidget(detect_button)
+
+        form = QFormLayout(self)
+        form.addRow(label, folder_row)
+        form.addRow("", self.status_label)
+        form.addRow(note_label(note))
+        self._update_status()
+
+    @property
+    def folder(self) -> GameFolder | GameInstallation | None:
+        text = self.path_input.text().strip()
+
+        return self._folder_type(text) if text else None
+
+    @property
+    def path(self) -> Path | None:
+        return self.folder.path if self.folder else None
+
+    def detect(self):
+        detected = self._folder_type.detect()
+
+        if detected is not None:
+            self.path_input.setText(str(detected.path))
+        else:
+            self.status_label.setText(self._not_found_text)
+
+    def _browse(self):
+        start = self.path or (self._usual_path.parent if self._usual_path else "")
+        chosen = QFileDialog.getExistingDirectory(self, self._browse_title, str(start))
+
+        if chosen:
+            self.path_input.setText(str(Path(chosen)))
+
+    def _update_status(self):
+        folder = self.folder
+
+        self.status_label.setText(
+            tr("No folder chosen") if folder is None else self._texts[folder.is_valid]
+        )
 
 
 class FolderSettingsWidget(QWidget):
@@ -26,177 +107,53 @@ class FolderSettingsWidget(QWidget):
     savegames, map mods) and the FS25 install folder (base game maps).
     Nothing is stored until store() is called."""
 
-    VALID_TEXT = tr("✔ FS25 folder found")
-    INVALID_TEXT = tr("✖ Not an FS25 user folder (game.xml is missing)")
-    EMPTY_TEXT = tr("No folder chosen")
-
-    INSTALL_VALID_TEXT = tr("✔ FS25 installation found")
-    INSTALL_INVALID_TEXT = tr(
-        "✖ Not an FS25 installation ({executable} or data\\maps is missing)",
-        executable=GAME_EXECUTABLE,
-    )
-
     def __init__(self, settings: AppSettings, parent=None):
         super().__init__(parent)
 
         self.settings = settings
+        usual_path = GameFolder.default_path()
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self._create_game_group())
-        layout.addWidget(self._create_install_group())
-
-        game_folder = settings.game_folder
-        self.game_folder_input.setText(str(game_folder.path) if game_folder else "")
-        self._update_status()
-
-        installation = settings.install_folder
-        self.install_folder_input.setText(str(installation.path) if installation else "")
-        self._update_install_status()
-
-    @property
-    def chosen_folder(self) -> GameFolder | None:
-        text = self.game_folder_input.text().strip()
-
-        return GameFolder(text) if text else None
-
-    @property
-    def chosen_installation(self) -> GameInstallation | None:
-        text = self.install_folder_input.text().strip()
-
-        return GameInstallation(text) if text else None
-
-    def store(self):
-        folder = self.chosen_folder
-        self.settings.set_game_folder(folder.path if folder else None)
-
-        installation = self.chosen_installation
-        self.settings.set_install_folder(installation.path if installation else None)
-
-    def _create_game_group(self) -> QGroupBox:
-        group = QGroupBox(tr("Game folder"), self)
-
-        self.game_folder_input = QLineEdit(group)
-        self.game_folder_input.setPlaceholderText(str(GameFolder.default_path()))
-        self.game_folder_input.textChanged.connect(self._update_status)
-
-        self.status_label = QLabel(group)
-
-        self._fill_group(
-            group,
+        self.game = FolderInput(
+            GameFolder,
+            settings.game_folder,
+            tr("Game folder"),
             tr("FS25 folder:"),
-            self.game_folder_input,
-            self.status_label,
-            self._browse,
-            self._detect,
             tr(
                 "The FS25 user folder contains the savegames, the mods folder and the "
                 "AutoDrive routes (modSettings\\FS25_AutoDrive\\routesManager)."
             ),
+            tr("Choose the FS25 user folder"),
+            tr("✔ FS25 folder found"),
+            tr("✖ Not an FS25 user folder (game.xml is missing)"),
+            tr("✖ Not found at {path}. Please choose it with “Browse…”.", path=usual_path),
+            usual_path,
+            parent=self,
         )
-
-        return group
-
-    def _create_install_group(self) -> QGroupBox:
-        group = QGroupBox(tr("Installation folder"), self)
-
-        self.install_folder_input = QLineEdit(group)
-        self.install_folder_input.textChanged.connect(self._update_install_status)
-
-        self.install_status_label = QLabel(group)
-
-        self._fill_group(
-            group,
+        self.installation = FolderInput(
+            GameInstallation,
+            settings.install_folder,
+            tr("Installation folder"),
             tr("FS25 installation:"),
-            self.install_folder_input,
-            self.install_status_label,
-            self._browse_install,
-            self._detect_install,
             tr(
                 "The folder FS25 is installed in (on Steam e.g. "
                 "steamapps\\common\\Farming Simulator 25). It contains the base game maps "
                 "Riverbend Springs, Zielonka and Hutan Pantai."
             ),
+            tr("Choose the FS25 installation folder"),
+            tr("✔ FS25 installation found"),
+            tr(
+                "✖ Not an FS25 installation ({executable} or data\\maps is missing)",
+                executable=GAME_EXECUTABLE,
+            ),
+            tr("✖ Not found. Please choose it with “Browse…”."),
+            parent=self,
         )
 
-        return group
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.game)
+        layout.addWidget(self.installation)
 
-    @staticmethod
-    def _fill_group(group, label, folder_input, status_label, browse, detect, hint_text):
-        browse_button = QPushButton(tr("Browse…"), group)
-        browse_button.clicked.connect(browse)
-
-        detect_button = QPushButton(tr("Detect automatically"), group)
-        detect_button.clicked.connect(detect)
-
-        folder_row = QHBoxLayout()
-        folder_row.addWidget(folder_input, 1)
-        folder_row.addWidget(browse_button)
-        folder_row.addWidget(detect_button)
-
-        hint = QLabel(hint_text, group)
-        hint.setWordWrap(True)
-
-        form = QFormLayout(group)
-        form.addRow(label, folder_row)
-        form.addRow("", status_label)
-        form.addRow(hint)
-
-    def _browse(self):
-        start = self.game_folder_input.text().strip() or str(GameFolder.default_path().parent)
-
-        chosen = QFileDialog.getExistingDirectory(self, tr("Choose the FS25 user folder"), start)
-
-        if chosen:
-            self.game_folder_input.setText(str(Path(chosen)))
-
-    def _detect(self):
-        detected = GameFolder.detect()
-
-        if detected is not None:
-            self.game_folder_input.setText(str(detected.path))
-        else:
-            self.status_label.setText(
-                tr(
-                    "✖ Not found at {path}. Please choose it with “Browse…”.",
-                    path=GameFolder.default_path(),
-                )
-            )
-
-    def _update_status(self):
-        folder = self.chosen_folder
-
-        if folder is None:
-            self.status_label.setText(self.EMPTY_TEXT)
-        elif folder.is_valid:
-            self.status_label.setText(self.VALID_TEXT)
-        else:
-            self.status_label.setText(self.INVALID_TEXT)
-
-    def _browse_install(self):
-        start = self.install_folder_input.text().strip()
-
-        chosen = QFileDialog.getExistingDirectory(
-            self, tr("Choose the FS25 installation folder"), start
-        )
-
-        if chosen:
-            self.install_folder_input.setText(str(Path(chosen)))
-
-    def _detect_install(self):
-        detected = GameInstallation.detect()
-
-        if detected is not None:
-            self.install_folder_input.setText(str(detected.path))
-        else:
-            self.install_status_label.setText(tr("✖ Not found. Please choose it with “Browse…”."))
-
-    def _update_install_status(self):
-        installation = self.chosen_installation
-
-        if installation is None:
-            self.install_status_label.setText(self.EMPTY_TEXT)
-        elif installation.is_valid:
-            self.install_status_label.setText(self.INSTALL_VALID_TEXT)
-        else:
-            self.install_status_label.setText(self.INSTALL_INVALID_TEXT)
+    def store(self):
+        self.settings.set_game_folder(self.game.path)
+        self.settings.set_install_folder(self.installation.path)

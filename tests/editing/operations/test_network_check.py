@@ -102,7 +102,6 @@ def test_move_onto_map_takes_the_terrain_height(setup):
     node = data.nodes[5]
     assert (node.x, node.y, node.z) == (1023, 1.0, -10)
     assert data.nodes[6].x == 100  # already on the map
-    assert edits.undo_stack.undoText() == "Move node onto the map"
 
 
 def test_move_onto_map_keeps_the_height_without_heightmap(setup):

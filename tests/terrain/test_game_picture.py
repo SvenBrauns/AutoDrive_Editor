@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import pytest
+from drawing_helpers import near
 from PIL import Image
 
 from autodrive_editor.terrain import game_picture
@@ -21,10 +22,6 @@ def small_tiles(monkeypatch):
 
     monkeypatch.setattr(game_picture, "TILE_PX", 10)
     return PictureGrid(25, 1.0)
-
-
-def near(color, expected, tolerance=12):
-    return all(abs(a - b) <= tolerance for a, b in zip(color, expected, strict=True))
 
 
 def test_grid_of_a_16x_map():

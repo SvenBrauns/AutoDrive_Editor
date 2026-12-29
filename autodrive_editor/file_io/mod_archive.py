@@ -1,5 +1,6 @@
 """Read access to the files of a mod, whether zipped or unpacked."""
 
+import posixpath
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import IO
@@ -93,3 +94,11 @@ class ModArchive:
             return self._zip.open(real_name)
 
         return (self.path / real_name).open("rb")
+
+    def resolve_from(self, i3d_file: str, filename: str) -> str | None:
+        """A file named in an i3d, relative to it or ("$data/...") to the game's data folder."""
+
+        if not filename.startswith("$"):
+            filename = posixpath.normpath(posixpath.join(posixpath.dirname(i3d_file), filename))
+
+        return self.resolve(filename)

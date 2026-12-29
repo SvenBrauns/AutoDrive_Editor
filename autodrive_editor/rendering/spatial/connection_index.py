@@ -3,7 +3,7 @@ from collections import defaultdict
 
 from PySide6.QtCore import QRectF
 
-from autodrive_editor.model.autodrive_data import AutoDriveData
+from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
 from autodrive_editor.model.connections import get_connection_type
 from autodrive_editor.rendering.connections.connection_data import ConnectionData
 
@@ -58,22 +58,7 @@ class ConnectionSpatialIndex:
                 if target_node is None:
                     continue
 
-                connection_type = get_connection_type(source_node, target_node)
-
-                connection_data = ConnectionData(
-                    source_id=source_node.node_id,
-                    target_id=target_node.node_id,
-                    source_x=source_node.x,
-                    source_z=source_node.z,
-                    target_x=target_node.x,
-                    target_z=target_node.z,
-                    connection_type=connection_type,
-                )
-
-                if connection_data.key in self._connections_by_key:
-                    continue
-
-                self._add_connection(connection_data)
+                self._add_pair(source_node, target_node)
 
         self.connection_count = len(self._connections_by_key)
 
@@ -98,17 +83,7 @@ class ConnectionSpatialIndex:
 
             self._remove_connection(old_connection)
 
-            self._add_connection(
-                ConnectionData(
-                    source_id=old_connection.source_id,
-                    target_id=old_connection.target_id,
-                    source_x=source_node.x,
-                    source_z=source_node.z,
-                    target_x=target_node.x,
-                    target_z=target_node.z,
-                    connection_type=old_connection.connection_type,
-                )
-            )
+            self._add_pair(source_node, target_node)
 
     def rebuild_node_connections(self, autodrive_data: AutoDriveData, node_ids):
         """Re-creates all connections touching the given nodes from
@@ -149,21 +124,7 @@ class ConnectionSpatialIndex:
                 ):
                     continue
 
-                connection_type = get_connection_type(source_node, target_node)
-                connection_data = ConnectionData(
-                    source_id=source_node.node_id,
-                    target_id=target_node.node_id,
-                    source_x=source_node.x,
-                    source_z=source_node.z,
-                    target_x=target_node.x,
-                    target_z=target_node.z,
-                    connection_type=connection_type,
-                )
-
-                if connection_data.key in self._connections_by_key:
-                    continue
-
-                self._add_connection(connection_data)
+                self._add_pair(source_node, target_node)
 
         self.connection_count = len(self._connections_by_key)
 
@@ -211,6 +172,15 @@ class ConnectionSpatialIndex:
                     visible_connections.append(connection)
 
         return visible_connections
+
+    def _add_pair(self, source: NodeData, target: NodeData):
+        connection_type = get_connection_type(source, target)
+        connection = ConnectionData(
+            source.node_id, target.node_id, source.x, source.z, target.x, target.z, connection_type
+        )
+
+        if connection.key not in self._connections_by_key:
+            self._add_connection(connection)
 
     def _add_connection(self, connection_data: ConnectionData):
         connection_key = connection_data.key

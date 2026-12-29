@@ -1,10 +1,10 @@
 import math
 
 from PySide6.QtCore import QLineF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QTransform
-from PySide6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem, QWidget
+from PySide6.QtGui import QColor, QPainter, QTransform
+from PySide6.QtWidgets import QGraphicsItem
 
-from autodrive_editor.i18n import tr
+from autodrive_editor.rendering.screen_size import cosmetic_pen
 
 
 class MapGridItem(QGraphicsItem):
@@ -16,163 +16,51 @@ class MapGridItem(QGraphicsItem):
 
     MAX_VISIBLE_LINES = 4000
 
-    def __init__(self, grid_rect: QRectF, spacing: float = 10.0, rotation_angle: float = 0.0):
+    def __init__(self, grid_rect: QRectF, spacing: float, rotation_angle: float):
         super().__init__()
 
-        self._grid_rect = QRectF(grid_rect)
-
-        self._spacing = self._validate_spacing(spacing)
-
-        self._rotation_angle = self._normalize_rotation_angle(rotation_angle)
-
-        self._grid_pen = QPen(self.GRID_COLOR)
-
-        self._grid_pen.setWidthF(1.0)
-
-        self._grid_pen.setCosmetic(True)
-
         self.setZValue(self.Z_VALUE)
-
         self.setAcceptedMouseButtons(Qt.NoButton)
 
-    @property
-    def spacing(self) -> float:
-        return self._spacing
-
-    @property
-    def rotation_angle(self) -> float:
-        return self._rotation_angle
+        self.grid_rect = grid_rect
+        self.spacing = spacing
+        self.rotation_angle = rotation_angle
 
     def boundingRect(self) -> QRectF:
-        return QRectF(self._grid_rect)
+        return self.grid_rect
 
     def set_grid_rect(self, grid_rect: QRectF):
-        grid_rect = QRectF(grid_rect)
-
-        if grid_rect == self._grid_rect:
-            return
-
         self.prepareGeometryChange()
+        self.grid_rect = grid_rect
 
-        self._grid_rect = grid_rect
-
+    def set_grid(self, spacing: float, rotation_angle: float):
+        self.spacing = spacing
+        self.rotation_angle = rotation_angle
         self.update()
 
-    def set_spacing(self, spacing: float):
-        spacing = self._validate_spacing(spacing)
+    def paint(self, painter: QPainter, option, widget=None):
+        exposed = option.exposedRect.intersected(self.grid_rect)
 
-        if math.isclose(spacing, self._spacing, abs_tol=0.000001):
+        if exposed.isEmpty():
             return
 
-        self._spacing = spacing
+        # The exposed area in the coordinates of the rotated grid.
+        area = QTransform().rotate(-self.rotation_angle).mapRect(exposed)
+        line_count = (area.width() + area.height()) / self.spacing
+        spacing = self.spacing * max(1, math.ceil(line_count / self.MAX_VISIBLE_LINES))
 
-        self.update()
+        painter.setClipRect(self.grid_rect)
+        painter.setPen(cosmetic_pen(self.GRID_COLOR, 1.0))
+        painter.rotate(self.rotation_angle)
 
-    def set_rotation_angle(self, rotation_angle: float):
-        rotation_angle = self._normalize_rotation_angle(rotation_angle)
+        top, bottom, left, right = area.top(), area.bottom(), area.left(), area.right()
+        painter.drawLines([QLineF(x, top, x, bottom) for x in _steps(left, right, spacing)])
+        painter.drawLines([QLineF(left, z, right, z) for z in _steps(top, bottom, spacing)])
 
-        if math.isclose(rotation_angle, self._rotation_angle, abs_tol=0.000001):
-            return
 
-        self._rotation_angle = rotation_angle
+def _steps(start: float, end: float, spacing: float) -> list[float]:
+    """The grid lines from the last one before start up to end."""
 
-        self.update()
+    first, last = math.floor(start / spacing), math.floor(end / spacing)
 
-    def paint(
-        self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None
-    ):
-        if not self.isVisible() or self._grid_rect.isEmpty():
-            return
-
-        exposed_rect = option.exposedRect.intersected(self._grid_rect)
-
-        if exposed_rect.isEmpty():
-            return
-
-        inverse_rotation = QTransform()
-
-        inverse_rotation.rotate(-self._rotation_angle)
-
-        grid_coordinate_rect = inverse_rotation.mapRect(exposed_rect)
-
-        effective_spacing = self._calculate_effective_spacing(grid_coordinate_rect)
-
-        vertical_lines = self._create_vertical_lines(grid_coordinate_rect, effective_spacing)
-
-        horizontal_lines = self._create_horizontal_lines(grid_coordinate_rect, effective_spacing)
-
-        painter.save()
-
-        painter.setClipRect(self._grid_rect)
-
-        painter.setPen(self._grid_pen)
-
-        painter.rotate(self._rotation_angle)
-
-        if vertical_lines:
-            painter.drawLines(vertical_lines)
-
-        if horizontal_lines:
-            painter.drawLines(horizontal_lines)
-
-        painter.restore()
-
-    def _create_vertical_lines(self, grid_rect: QRectF, spacing: float) -> list[QLineF]:
-        first_x = math.floor(grid_rect.left() / spacing) * spacing
-
-        lines = []
-
-        current_x = first_x
-
-        while current_x <= grid_rect.right():
-            lines.append(QLineF(current_x, grid_rect.top(), current_x, grid_rect.bottom()))
-
-            current_x += spacing
-
-        return lines
-
-    def _create_horizontal_lines(self, grid_rect: QRectF, spacing: float) -> list[QLineF]:
-        first_z = math.floor(grid_rect.top() / spacing) * spacing
-
-        lines = []
-
-        current_z = first_z
-
-        while current_z <= grid_rect.bottom():
-            lines.append(QLineF(grid_rect.left(), current_z, grid_rect.right(), current_z))
-
-            current_z += spacing
-
-        return lines
-
-    def _calculate_effective_spacing(self, grid_rect: QRectF) -> float:
-        estimated_vertical_lines = grid_rect.width() / self._spacing
-
-        estimated_horizontal_lines = grid_rect.height() / self._spacing
-
-        estimated_line_count = estimated_vertical_lines + estimated_horizontal_lines
-
-        if estimated_line_count <= self.MAX_VISIBLE_LINES:
-            return self._spacing
-
-        spacing_multiplier = math.ceil(estimated_line_count / self.MAX_VISIBLE_LINES)
-
-        return self._spacing * spacing_multiplier
-
-    @staticmethod
-    def _validate_spacing(spacing: float) -> float:
-        spacing = float(spacing)
-
-        if spacing <= 0.0:
-            raise ValueError(tr("The grid spacing must be greater than 0."))
-
-        return spacing
-
-    @staticmethod
-    def _normalize_rotation_angle(rotation_angle: float) -> float:
-        normalized_angle = float(rotation_angle) % 360.0
-
-        if math.isclose(normalized_angle, 360.0, abs_tol=0.000001):
-            return 0.0
-
-        return normalized_angle
+    return [index * spacing for index in range(first, last + 1)]

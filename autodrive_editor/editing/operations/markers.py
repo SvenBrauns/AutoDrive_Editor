@@ -44,12 +44,12 @@ class MarkerOperation(EditOperation):
         self._selection_before_move: tuple[set[int], int | None] | None = None
 
     def add_at(self, view_position: QPoint) -> bool:
-        target = self._node_at(view_position)
+        target = self.editable_node_at(view_position)
 
         if target is None:
             return False
 
-        autodrive_data, node_id = target
+        autodrive_data, node_id = target[0], target[1].node_id
         existing = autodrive_data.get_marker(node_id)
 
         if existing is not None:
@@ -63,7 +63,7 @@ class MarkerOperation(EditOperation):
             None,
             self._suggested_group(autodrive_data),
             autodrive_data.marker_group_names(),
-            self._taken_names(autodrive_data),
+            autodrive_data.marker_names(),
         )
 
         if values is None:
@@ -77,12 +77,12 @@ class MarkerOperation(EditOperation):
         return True
 
     def edit_at(self, view_position: QPoint) -> bool:
-        target = self._node_at(view_position)
+        target = self.editable_node_at(view_position)
 
         if target is None:
             return False
 
-        autodrive_data, node_id = target
+        autodrive_data, node_id = target[0], target[1].node_id
 
         if autodrive_data.get_marker(node_id) is None:
             self.status_changed.emit(tr("Node {node} has no marker", node=node_id))
@@ -91,9 +91,9 @@ class MarkerOperation(EditOperation):
         return self.edit_marker(node_id)
 
     def edit_marker(self, node_id: int) -> bool:
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if autodrive_data is None:
             return False
 
         marker = autodrive_data.get_marker(node_id)
@@ -106,7 +106,7 @@ class MarkerOperation(EditOperation):
             marker,
             marker.group,
             autodrive_data.marker_group_names(),
-            self._taken_names(autodrive_data, except_node_id=node_id),
+            autodrive_data.marker_names(except_node_id=node_id),
         )
 
         if values is None or values == (marker.name, marker.group):
@@ -120,12 +120,12 @@ class MarkerOperation(EditOperation):
         return True
 
     def delete_at(self, view_position: QPoint) -> bool:
-        target = self._node_at(view_position)
+        target = self.editable_node_at(view_position)
 
         if target is None:
             return False
 
-        autodrive_data, node_id = target
+        autodrive_data, node_id = target[0], target[1].node_id
         marker = autodrive_data.get_marker(node_id)
 
         if marker is None:
@@ -141,12 +141,12 @@ class MarkerOperation(EditOperation):
         """First click picks up a marker, the second puts it on another
         node. Returns True if the click did something."""
 
-        target = self._node_at(view_position)
+        target = self.editable_node_at(view_position)
 
         if target is None:
             return False
 
-        autodrive_data, node_id = target
+        autodrive_data, node_id = target[0], target[1].node_id
 
         if self.move_source_id is None or self.move_source_id not in autodrive_data.markers:
             return self._pick_up_marker(autodrive_data, node_id)
@@ -267,19 +267,6 @@ class MarkerOperation(EditOperation):
             {node_id for node_id in node_ids if node_id in existing}, primary_node_id
         )
 
-    def _node_at(self, view_position: QPoint) -> tuple[AutoDriveData, int] | None:
-        autodrive_data = self.autodrive_data_provider()
-
-        if autodrive_data is None or self.edit_history.history_locked:
-            return None
-
-        clicked_node = self.selection_coordinator.get_node_at(view_position)
-
-        if clicked_node is None:
-            return None
-
-        return autodrive_data, clicked_node.node_id
-
     def _suggested_group(self, autodrive_data: AutoDriveData) -> str:
         groups = autodrive_data.marker_group_names()
 
@@ -287,15 +274,3 @@ class MarkerOperation(EditOperation):
             return self.last_group
 
         return self.DEFAULT_GROUP if self.DEFAULT_GROUP in groups else groups[0]
-
-    @staticmethod
-    def _taken_names(
-        autodrive_data: AutoDriveData, except_node_id: int | None = None
-    ) -> set[tuple[str, str]]:
-        """Names are unique within a group, not across groups."""
-
-        return {
-            (marker.name, marker.group)
-            for node_id, marker in autodrive_data.markers.items()
-            if node_id != except_node_id
-        }

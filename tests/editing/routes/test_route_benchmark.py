@@ -23,6 +23,7 @@ from pathlib import Path
 
 import pytest
 
+from autodrive_editor.editing.geometry import heading_to, nearest_on_line
 from autodrive_editor.editing.routes.route_finder import (
     CURVE_RADIUS,
     RouteFinder,
@@ -78,29 +79,12 @@ def load_pieces(path: Path = FIXTURE) -> list[Piece]:
     ]
 
 
-def heading(a, b) -> float:
-    return math.atan2(b[1] - a[1], b[0] - a[0])
-
-
 def total_turning(points) -> float:
     """Sum of the heading changes along the points, in radians."""
 
-    headings = [heading(a, b) for a, b in pairwise(points) if math.dist(a, b) > 1e-6]
+    headings = [heading_to(a, b) for a, b in pairwise(points) if math.dist(a, b) > 1e-6]
 
     return sum(abs((h2 - h1 + math.pi) % math.tau - math.pi) for h1, h2 in pairwise(headings))
-
-
-def distance_to_polyline(point, line) -> float:
-    best = math.inf
-
-    for a, b in pairwise(line):
-        dx, dz = b[0] - a[0], b[1] - a[1]
-        length2 = dx * dx + dz * dz
-        t = 0.0 if length2 == 0 else ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / length2
-        t = max(0.0, min(1.0, t))
-        best = min(best, math.hypot(point[0] - a[0] - t * dx, point[1] - a[1] - t * dz))
-
-    return best
 
 
 def measure(piece: Piece, vehicle: Vehicle = VEHICLE) -> Result:
@@ -109,8 +93,8 @@ def measure(piece: Piece, vehicle: Vehicle = VEHICLE) -> Result:
     points = piece.points
     request = RouteRequest(
         (points[0], points[-1]),
-        (heading(points[0], points[1]),),
-        (heading(points[-2], points[-1]),),
+        (heading_to(points[0], points[1]),),
+        (heading_to(points[-2], points[-1]),),
         turning_radius=CURVE_RADIUS,
     )
     started = time.perf_counter()
@@ -124,8 +108,8 @@ def measure(piece: Piece, vehicle: Vehicle = VEHICLE) -> Result:
         return Result(piece, seconds)
 
     found = route.points
-    deviations = [distance_to_polyline(p, points) for p in found[:: max(1, len(found) // 150)]]
-    back = [distance_to_polyline(p, found) for p in points]
+    deviations = [nearest_on_line(p, points)[0] for p in found[:: max(1, len(found) // 150)]]
+    back = [nearest_on_line(p, found)[0] for p in points]
 
     return Result(
         piece,
@@ -213,37 +197,3 @@ def test_the_fixture_holds_pieces_on_their_map():
         for x, z in piece.points:
             column, row = piece.costmap.cell_of(x, z)
             assert 0 <= column < piece.costmap.width and 0 <= row < piece.costmap.height
-
-
-def test_total_turning_sums_heading_changes():
-    assert total_turning([(0, 0), (10, 0), (10, 10), (0, 10)]) == pytest.approx(math.pi)
-    assert total_turning([(0, 0), (10, 0), (20, 0)]) == 0
-
-
-def test_distance_to_polyline_measures_to_the_nearest_segment():
-    line = [(0, 0), (10, 0), (10, 10)]
-
-    assert distance_to_polyline((5, 3), line) == pytest.approx(3)
-    assert distance_to_polyline((13, 5), line) == pytest.approx(3)
-    assert distance_to_polyline((-4, 3), line) == pytest.approx(5)
-
-
-def test_summary_counts_failures_and_takes_medians():
-    costmap = NavigationCostmap(2, 2, bytes(4))
-    curve = Piece(1, "curve", [(0, 0), (1, 1)], costmap)
-    straight = Piece(2, "straight", [(0, 0), (1, 0)], costmap)
-    results = [
-        Result(curve, 1.0, True, True, 2.0, 4.0, 0.0),
-        Result(curve, 3.0, True, False, 4.0, 6.0, math.tau),
-        Result(straight, 2.0, True, True, 0.5, 1.0, 0.0),
-        Result(straight, 5.0),
-    ]
-
-    numbers = summary(results)
-
-    assert numbers["incomplete"] == 1
-    assert numbers["blocked"] == 1
-    assert numbers["loops"] == 1
-    assert numbers["time median"] == 2.5
-    assert numbers["curve mean deviation"] == 3.0
-    assert numbers["straight max deviation"] == 1.0

@@ -50,7 +50,7 @@ def drawn_connections(renderer):
 def move_node(renderer, node_id, x, z):
     node = renderer.autodrive_data.nodes[node_id]
     node.x, node.z = x, z
-    renderer.update_node_positions({node_id})
+    renderer.apply_changes(moved_node_ids={node_id})
 
 
 def delete_node(renderer, node_id):
@@ -140,7 +140,7 @@ def test_layers_grow_with_nodes_moved_outside(renderer):
 def test_reset_forgets_data(renderer):
     renderer.reset()
 
-    renderer.update_node_positions({1})  # must not fail without data
+    renderer.apply_changes(moved_node_ids={1})  # must not fail without data
 
     assert renderer.autodrive_data is None
     assert renderer.layers == []
@@ -191,12 +191,6 @@ def test_hidden_connection_kinds_are_not_found_unless_hidden_items_are_selectabl
     renderer.set_visibility(Visibility(regular_connections=False, hidden_selectable=True))
 
     assert renderer.get_connection_at(25, 0, 2).target_id == 2
-
-
-def test_other_connection_kinds_stay_selectable(renderer):
-    renderer.set_visibility(Visibility(dual_connections=False))
-
-    assert renderer.get_connection_at(25, 0, 2) is not None
 
 
 def test_visibility_is_kept_for_layers_rendered_later(renderer):

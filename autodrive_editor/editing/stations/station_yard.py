@@ -20,9 +20,11 @@ from enum import StrEnum
 from itertools import pairwise
 
 from autodrive_editor.editing.commands.add_route import AddRouteCommand
-from autodrive_editor.editing.junctions.junction import CurveKind, _turns_little, kinked
+from autodrive_editor.editing.geometry import Point, heading_to, line_length, walked_lengths
+from autodrive_editor.editing.junctions.junction_curves import kinked
+from autodrive_editor.editing.junctions.road_lanes import CurveKind
 from autodrive_editor.editing.planned_piece import PlannedPiece
-from autodrive_editor.editing.routes.dubins import advance, shortest_path
+from autodrive_editor.editing.routes.dubins import Pose, advance, gentle_path
 from autodrive_editor.editing.stations.station_layout import (
     StationSettings,
     StopChoice,
@@ -30,7 +32,7 @@ from autodrive_editor.editing.stations.station_layout import (
     direction,
     lane_parts,
 )
-from autodrive_editor.editing.stations.yard_road import LINE_STEP, YardRoad, length, road_points
+from autodrive_editor.editing.stations.yard_road import LINE_STEP, YardRoad, road_points
 from autodrive_editor.file_io.savegame_stations import Stop, StopKind
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import (
@@ -41,9 +43,6 @@ from autodrive_editor.model.autodrive_data import (
     NodeData,
 )
 from autodrive_editor.model.connections import CONNECTION_STATES, ConnectionType
-
-Point = tuple[float, float]
-Pose = tuple[float, float, float]
 
 # Stops farther from the yard road than this (in metres) keep their own lane.
 ATTACH_DISTANCE = 30.0
@@ -150,7 +149,7 @@ class _Road:
         return (
             a[0] + t * (b[0] - a[0]),
             a[1] + t * (b[1] - a[1]),
-            math.atan2(b[1] - a[1], b[0] - a[0]),
+            heading_to(a, b),
         )
 
 
@@ -239,7 +238,7 @@ def _build(road, ring, chains, reverses, problems, spacing) -> YardPlan:
     piece = PlannedPiece()
     fixed = [end for chain in chains for end in (chain.start, chain.end) if isinstance(end, float)]
     points = road_points(road.road, spacing, fixed)
-    road_walked = _walked(points)
+    road_walked = walked_lengths(points)
     # A ring ends where it starts, on the same node.
     road_ids = [
         piece.add(*point, flag=REGULAR_FLAG) for point in points[: -1 if road.loop else None]
@@ -281,7 +280,7 @@ def _build(road, ring, chains, reverses, problems, spacing) -> YardPlan:
         ids += [piece.add(*point, flag=SUBPRIO_FLAG) for point in points[1:-1]]
         ids.append(node(chain.end, points[-1]))
         piece.chain(ids, chain.kind)
-        walked = _walked(points)
+        walked = walked_lengths(points)
         piece.markers += [
             (ids[_nearest(walked, d)], choice.name, choice.group) for d, choice in chain.markers
         ]
@@ -333,7 +332,7 @@ def yard_command(
     """The edit that adds the yard plan, its road ends on the joined nodes, and the stops with
     their own lanes; new yard nodes get their height from `height`."""
 
-    next_id = max(autodrive_data.nodes, default=0) + 1
+    next_id = autodrive_data.next_node_id
     new_nodes, connections, markers = lane_parts(lanes, settings, next_id)
     next_id += len(new_nodes)
     piece = plan.piece
@@ -362,17 +361,17 @@ def _branch(ring: _Road, unit: list[StopChoice], settings, radius) -> _Chain | s
         return lane
 
     line, markers, start, end = lane
-    fork = _fork(ring, start, radius)
+    fork = _joined(ring, start, radius, CurveKind.IN)
 
     if fork is None:
         return tr("No room to leave the yard road before this stop")
 
-    merge = _merge(ring, end, radius)
+    merge = _joined(ring, end, radius, CurveKind.OUT)
 
     if merge is None:
         return tr("No room to rejoin the yard road after this stop")
 
-    shift = length(fork[1])
+    shift = line_length(fork[1])
     markers = [(d + shift, choice) for d, choice in markers]
     line = fork[1] + line[1:] + merge[1][1:]
 
@@ -396,20 +395,20 @@ def _lane(ring: _Road, unit: list[StopChoice], settings: StationSettings, radius
         if previous is None:
             line = [(x - dx * settings.before, z - dz * settings.before), (x, z)]
         else:
-            path = shortest_path(previous, (x, z, heading), radius)
+            path = gentle_path(previous, (x, z, heading), radius)
 
-            if path is None or not _turns_little(path, previous[2], heading, radius):
+            if path is None:
                 return tr("Too close to the stop before it for a chain")
 
             line += [pose[:2] for pose in path.sample(LINE_STEP)][1:]
 
         line.append(marker)
-        markers.append((length(line), choice))
+        markers.append((line_length(line), choice))
         previous = (*marker, heading)
 
     end = (previous[0] + dx * settings.after, previous[1] + dz * settings.after)
     line.append(end)
-    start = (*line[0], math.atan2(line[1][1] - line[0][1], line[1][0] - line[0][0]))
+    start = (*line[0], heading_to(line[0], line[1]))
 
     return line, markers, start, (*end, previous[2])
 
@@ -459,8 +458,8 @@ def _bay(ring: _Road, choice: StopChoice, settings, radius, name: str) -> list[_
     ]
     s_pose = round_end(reach)
     t_point = (s_pose[0] + road_dir[0] * BAY_STUB, s_pose[1] + road_dir[1] * BAY_STUB)
-    fork = _fork(ring, s_pose, radius)
-    merge = _merge(ring, (*t_point, road_heading), radius)
+    fork = _joined(ring, s_pose, radius, CurveKind.IN)
+    merge = _joined(ring, (*t_point, road_heading), radius, CurveKind.OUT)
 
     if fork is None or merge is None:
         return tr("No room to leave or rejoin the yard road at this bay")
@@ -477,33 +476,22 @@ def _bay(ring: _Road, choice: StopChoice, settings, radius, name: str) -> list[_
     ]
 
 
-def _fork(ring: _Road, goal: Pose, radius: float) -> tuple[float, list[Point]] | None:
-    """Where on the road a way to the pose leaves, with a kink, and the way."""
+def _joined(
+    ring: _Road, pose: Pose, radius: float, kind: CurveKind
+) -> tuple[float, list[Point]] | None:
+    """Where on the road a way to the pose leaves (IN) or a way from the pose rejoins it (OUT),
+    with a kink, and the way."""
 
-    along, _ = ring.foot(goal[:2])
+    along, _ = ring.foot(pose[:2])
+    side = -1 if kind == CurveKind.IN else 1
 
-    for distance in _places(ring, [along - back for back in FORK_TRIES]):
+    for distance in _places(ring, [along + side * reach for reach in FORK_TRIES]):
         x, z, heading = ring.pose(distance)
-        start = (x, z, kinked(CurveKind.IN, (x, z), heading, goal[:2]))
-        path = shortest_path(start, goal, radius)
+        on_road = (x, z, kinked(kind, (x, z), heading, pose[:2]))
+        ends = (on_road, pose) if kind == CurveKind.IN else (pose, on_road)
+        path = gentle_path(*ends, radius)
 
-        if path is not None and _turns_little(path, start[2], goal[2], radius):
-            return float(distance), [pose[:2] for pose in path.sample(LINE_STEP)]
-
-    return None
-
-
-def _merge(ring: _Road, start: Pose, radius: float) -> tuple[float, list[Point]] | None:
-    """Where on the road a way from the pose rejoins it, with a kink, and the way."""
-
-    along, _ = ring.foot(start[:2])
-
-    for distance in _places(ring, [along + ahead for ahead in FORK_TRIES]):
-        x, z, heading = ring.pose(distance)
-        goal = (x, z, kinked(CurveKind.OUT, (x, z), heading, start[:2]))
-        path = shortest_path(start, goal, radius)
-
-        if path is not None and _turns_little(path, start[2], goal[2], radius):
+        if path is not None:
             return float(distance), [pose[:2] for pose in path.sample(LINE_STEP)]
 
     return None
@@ -532,15 +520,6 @@ def _along_road(ring: _Road, choice: StopChoice) -> tuple[float, float]:
 
 def _xz(stop: Stop) -> Point:
     return stop.position[0], stop.position[2]
-
-
-def _walked(points: list[Point]) -> list[float]:
-    walked = [0.0]
-
-    for a, b in pairwise(points):
-        walked.append(walked[-1] + math.dist(a, b))
-
-    return walked
 
 
 def _nearest(walked: list[float], distance: float) -> int:

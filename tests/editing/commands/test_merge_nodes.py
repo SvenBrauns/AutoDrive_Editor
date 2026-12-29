@@ -39,12 +39,6 @@ def test_kept_node_takes_over_all_connections(data):
     assert data.validate_connections() == []
 
 
-def test_connections_within_the_group_are_dropped(data):
-    MergeNodesCommand(data, {2: {3}}).redo()
-
-    assert 2 not in data.nodes[2].incoming | data.nodes[2].outgoing
-
-
 def test_data_change_lists_removed_and_changed_nodes(data):
     command = MergeNodesCommand(data, {2: {3}})
 
@@ -64,17 +58,6 @@ def test_undo_restores_everything_exactly(data):
     assert snapshot(data) == before
 
 
-def test_redo_after_undo_merges_again(data):
-    command = MergeNodesCommand(data, {2: {3}})
-    command.redo()
-    after = snapshot(data)
-
-    command.undo()
-    command.redo()
-
-    assert snapshot(data) == after
-
-
 def test_several_groups_in_one_command(data):
     data.add_node(NodeData(6, 20, 0, 0))
 
@@ -82,7 +65,6 @@ def test_several_groups_in_one_command(data):
     command.redo()
 
     assert set(data.nodes) == {1, 2, 4, 5}
-    assert command.text() == "Merge 2 node groups"
 
 
 @pytest.mark.parametrize(

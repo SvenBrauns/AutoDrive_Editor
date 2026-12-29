@@ -34,7 +34,6 @@ def test_check_menu_shows_the_results_in_the_dock(check_window):
 
     dock = check_window.check_dock
     assert dock.isVisible()
-    assert dock.summary.text() == "Problems found: 2"
     assert dock.group_item(0).child(0).text(0) == "Nodes 1, 2"
     assert dock.group_item(1).child(0).text(0) == "Node 3"
 
@@ -57,7 +56,6 @@ def test_fix_all_fixes_every_problem_with_one_undo_step_each(check_window):
     assert set(data.nodes) == {1, 3, 4}
     assert data.nodes[1].outgoing == {4}
     assert data.nodes[3].x == 1023
-    assert check_window.check_dock.summary.text() == "No problems found"
 
     check_window.edit_history.undo()
     assert data.nodes[3].x == 1500
@@ -108,9 +106,8 @@ def test_ignored_entries_move_to_the_ignored_group(check_window):
     select(dock, 1, 0)
     dock.ignore_button.click()
 
-    assert dock.summary.text() == "Problems found: 1"
     assert dock.group_item(1).childCount() == 0
-    assert dock.group_item(5).text(0) == "Ignored (1)"
+    assert dock.group_item(5).childCount() == 1
 
     dock.fix_all_button.click()
 
@@ -138,7 +135,6 @@ def test_ignores_are_kept_when_the_network_is_opened_again(check_window, qapp):
 
     assert not dock.check_boxes["outside"].isChecked()
     assert dock.group_item(0).childCount() == 0
-    assert dock.group_item(1).text(0) == "Nodes outside the map: switched off"
     assert dock.group_item(5).child(0).text(0) == "Nodes 1, 2"
 
 

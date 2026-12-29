@@ -86,7 +86,6 @@ def test_same_type_removes_existing_connection(connecting):
 
     assert state(window, 1, 2) == NO_CONNECTION
     assert connections_between(window, 1, 2) == []
-    assert window.status.text() == "Regular connection 1 → 2 removed"
 
 
 def test_other_type_replaces_existing_connection(connecting):
@@ -96,7 +95,6 @@ def test_other_type_replaces_existing_connection(connecting):
     click(window, view_pos(window, 10, 0))
 
     assert state(window, 1, 2) == CONNECTION_STATES[ConnectionType.REVERSE]
-    assert window.actions.undo_action.text() == "Undo: Change connection"
 
 
 def test_clicking_opposite_direction_flips_regular_connection(connecting):
@@ -132,7 +130,6 @@ def test_clicks_on_free_ground_draw_a_connected_road(connecting):
     assert (nodes[4].x, nodes[4].z) == pytest.approx((20, 20), abs=0.3)
     assert state(window, 3, 4) == state(window, 4, 5) == CONNECTION_STATES[ConnectionType.DUAL]
     assert window.connect_nodes_operation.start_node.node_id == 5
-    assert window.actions.undo_action.text() == "Undo: Add connected node"
 
 
 def test_click_on_a_connection_inserts_a_node_and_connects_it(connecting):
@@ -183,18 +180,20 @@ def test_dragging_pans_without_connecting(connecting):
 
 def test_preview_line_follows_mouse(connecting):
     window = connecting(ConnectionType.DUAL)
-    assert tool(window).preview_line is None
+    assert tool(window).preview.path is None
 
     click(window, view_pos(window, 0, 0))
     hover(window, view_pos(window, 5, 20))
 
-    line = tool(window).preview_line
-    assert (line.x1(), line.y1()) == (0, 0)
-    assert (line.x2(), line.y2()) == pytest.approx((5, 20), abs=0.5)
+    line = tool(window).preview.path
+    start, end = (line.elementAt(index) for index in range(2))
+
+    assert (start.x, start.y) == (0, 0)
+    assert (end.x, end.y) == pytest.approx((5, 20), abs=0.5)
     assert cursor_shape(window) == Qt.CrossCursor
 
     press_escape(window)
-    assert tool(window).preview_line is None
+    assert tool(window).preview.path is None
 
 
 def test_switching_tool_ends_chain(connecting):

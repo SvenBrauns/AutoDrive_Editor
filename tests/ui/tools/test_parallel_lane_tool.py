@@ -18,14 +18,13 @@ def test_select_with_right_drag_then_a_click_creates_the_lane(zoomed_window):
 
     hover(window, view_pos(window, 10, 6))
 
-    assert tool.preview_path is not None
+    assert tool.preview.path is not None
     assert window.parallel_lane_options.distance_box.value() == 6.0
 
     click(window, view_pos(window, 10, 6))
 
     data = window.project_coordinator.autodrive_data
     assert [node_id for node_id in data.nodes if node_id > 3]
-    assert window.actions.undo_action.text() == "Undo: Create parallel lane"
     assert window.node_selection.selected_node_ids == {1, 2, 3}
 
 

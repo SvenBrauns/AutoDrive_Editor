@@ -75,10 +75,7 @@ class MoveNodesTool(MapTool):
         if self._node_drag.is_dragging:
             return Qt.SizeAllCursor
 
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
+        return super().cursor_at(view_position)
 
-        if self.view.has_node_at(view_position):
-            return Qt.SizeAllCursor
-
-        return Qt.OpenHandCursor
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
+        return Qt.SizeAllCursor if self.view.has_node_at(view_position) else Qt.OpenHandCursor

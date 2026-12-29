@@ -5,13 +5,17 @@ from costmap_helpers import make_costmap
 from test_junction import VEHICLE, connect, headings, max_turn, reachable, road, two_lane_road
 
 from autodrive_editor.editing.junctions.junction import (
-    FORK_KINK,
-    CurveKind,
-    road_lanes,
-    roads_across,
     stem_poses,
 )
 from autodrive_editor.editing.junctions.junction_box import BOX_MARGIN, box_command, plan_box
+from autodrive_editor.editing.junctions.junction_curves import (
+    FORK_KINK,
+)
+from autodrive_editor.editing.junctions.road_lanes import (
+    CurveKind,
+    road_lanes,
+    roads_across,
+)
 from autodrive_editor.editing.routes.route_finder import Vehicle
 from autodrive_editor.model.autodrive_data import AutoDriveData
 from autodrive_editor.model.connections import ConnectionType, get_connection_type

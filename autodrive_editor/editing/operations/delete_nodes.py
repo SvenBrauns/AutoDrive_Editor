@@ -4,7 +4,7 @@ from autodrive_editor.editing.commands.delete_nodes import (
     DeleteAndReconnectCommand,
     DeleteNodesCommand,
 )
-from autodrive_editor.editing.edit_context import EditContext, EditOperation
+from autodrive_editor.editing.edit_context import EditOperation
 from autodrive_editor.editing.road_edits import ReconnectError, plan_reconnect
 from autodrive_editor.i18n import tr
 
@@ -12,9 +12,6 @@ from autodrive_editor.i18n import tr
 class DeleteNodesOperation(EditOperation):
     """Deletes nodes as one undoable step; with reconnect, the road around them stays
     connected."""
-
-    def __init__(self, context: EditContext, parent=None):
-        super().__init__(context, parent)
 
     def delete_node_at(self, view_position: QPoint, reconnect: bool = False) -> bool:
         """Deletes the node at the view position, or the whole
@@ -37,14 +34,9 @@ class DeleteNodesOperation(EditOperation):
         return self.delete_nodes(self.node_selection.selected_node_ids, reconnect)
 
     def delete_nodes(self, node_ids, reconnect: bool = False) -> bool:
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if (
-            autodrive_data is None
-            or not node_ids
-            # Never interleave with a running drag's undo steps.
-            or self.edit_history.history_locked
-        ):
+        if autodrive_data is None:
             return False
 
         node_ids = {node_id for node_id in node_ids if node_id in autodrive_data.nodes}

@@ -5,22 +5,26 @@ import pytest
 from costmap_helpers import make_costmap
 
 from autodrive_editor.editing.junctions.junction import (
-    BOTH,
+    NODE_TURN,
+    junction_command,
+    plan_junction,
+    stem_poses,
+)
+from autodrive_editor.editing.junctions.junction_curves import (
     FORK_KINK,
     MIN_RADIUS,
-    NODE_TURN,
+    junction_distance,
+    kinked,
+    lane_poses,
+)
+from autodrive_editor.editing.junctions.road_lanes import (
+    BOTH,
     CurveKind,
     Stem,
     foot_on_lane,
     is_on_two_way_road,
-    junction_command,
-    junction_distance,
-    kinked,
-    lane_poses,
-    plan_junction,
     road_lanes,
     roads_across,
-    stem_poses,
     uses_two_lanes,
 )
 from autodrive_editor.editing.routes.route_finder import Route, Vehicle

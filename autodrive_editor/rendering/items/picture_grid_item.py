@@ -1,7 +1,8 @@
 from PySide6.QtCore import QLineF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGraphicsItem
 
+from autodrive_editor.rendering.screen_size import cosmetic_pen
 from autodrive_editor.terrain.game_picture import PictureGrid
 
 
@@ -25,9 +26,6 @@ class PictureGridItem(QGraphicsItem):
         self.marked: set[tuple[int, int]] = set()
         half = grid.map_size / 2
         self.bounds = QRectF(-half, -half, 2 * half, 2 * half)
-        self.pen = QPen(self.LINE_COLOR)
-        self.pen.setCosmetic(True)
-        self.pen.setWidthF(1.5)
 
     def boundingRect(self) -> QRectF:
         return self.bounds
@@ -44,6 +42,6 @@ class PictureGridItem(QGraphicsItem):
         steps = [start + i * self.grid.edge for i in range(side)] + [self.bounds.right()]
         top, bottom = self.bounds.top(), self.bounds.bottom()
 
-        painter.setPen(self.pen)
+        painter.setPen(cosmetic_pen(self.LINE_COLOR, 1.5))
         painter.drawLines([QLineF(x, top, x, bottom) for x in steps])
         painter.drawLines([QLineF(start, z, self.bounds.right(), z) for z in steps])

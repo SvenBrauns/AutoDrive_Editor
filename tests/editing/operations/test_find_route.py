@@ -10,9 +10,10 @@ from autodrive_editor.editing.commands.delete_nodes import DeleteNodesCommand
 from autodrive_editor.editing.commands.move_nodes import MoveNodesCommand
 from autodrive_editor.editing.edit_context import EditContext
 from autodrive_editor.editing.edit_history import EditHistory
-from autodrive_editor.editing.operations.find_route import FindRouteOperation, Waypoint
+from autodrive_editor.editing.operations.find_route import FindRouteOperation
 from autodrive_editor.editing.plan_changes import PlanChanges
 from autodrive_editor.editing.routes.route_finder import Vehicle
+from autodrive_editor.editing.routes.route_waypoints import Waypoint
 from autodrive_editor.model.autodrive_data import AutoDriveData, MarkerData, NodeData
 from autodrive_editor.model.connections import (
     CONNECTION_STATES,
@@ -148,7 +149,7 @@ def test_free_waypoints_become_nodes_and_the_tool_starts_empty(route):
     last = next(n for n in route.data.nodes.values() if (n.x, n.z) == (60, -20))
     path = route.path_from(first.node_id, last.node_id)
     assert path is not None and 1 in path
-    assert route.operation.waypoints == []
+    assert route.operation.waypoints.in_order() == []
     assert not route.operation.can_undo_waypoints
 
 
@@ -182,15 +183,14 @@ def test_a_route_with_a_gap_names_the_waypoint_and_is_not_added(qapp, monkeypatc
     monkeypatch.setattr(
         "autodrive_editor.editing.routes.route_pipeline.LegBuilder.build", lambda *a: None
     )
-    monkeypatch.setattr("autodrive_editor.editing.routes.route_finder.MAX_EXPANSIONS", 5)
+    monkeypatch.setattr("autodrive_editor.editing.routes.route_search.MAX_EXPANSIONS", 5)
     route = Fixture(qapp)
     route.start_plan()
 
     assert not route.find(1, 2).is_complete
-    message = "No drivable way found to waypoint 2 (red dashed). Move or add waypoints there"
-    assert route.messages[-1] == message
+    assert "waypoint 2" in route.messages[-1]
     assert not route.operation.apply()
-    assert route.messages[-1] == message
+    assert "waypoint 2" in route.messages[-1]
     assert set(route.data.nodes) == {1, 2}
 
 
@@ -223,13 +223,11 @@ def test_a_failing_search_ends_with_an_error_message(route, monkeypatch):
 def test_waypoints_follow_moved_nodes_and_the_route_is_searched_again(route):
     route.find(1, 2)
 
-    route.history.push(
-        MoveNodesCommand(route.data, {2: (60, 0, 0)}, {2: (70, 0, 0)}, merge_key=None)
-    )
+    route.history.push(MoveNodesCommand(route.data, {2: (70, 0, 0)}))
     assert route.operation.route is None
     route.wait()
 
-    assert route.operation.waypoints[1] == Waypoint(70, 0, 2)
+    assert route.operation.waypoints.in_order()[1] == Waypoint(70, 0, 2)
     assert route.operation.route.points[-1] == pytest.approx((70, 0))
 
 
@@ -248,7 +246,7 @@ def test_removing_waypoints(route):
     route.operation.remove_waypoint(1)
     route.wait()
 
-    assert [waypoint.node_id for waypoint in route.operation.waypoints] == [1, 2]
+    assert [waypoint.node_id for waypoint in route.operation.waypoints.in_order()] == [1, 2]
     assert route.operation.clear()
     assert route.operation.route is None
     assert not route.operation.clear()
@@ -263,13 +261,13 @@ def test_ctrl_z_takes_back_waypoint_changes_one_by_one(route):
 
     positions = []
     while route.operation.undo_waypoints():
-        positions.append([(w.x, w.z) for w in route.operation.waypoints])
+        positions.append([(w.x, w.z) for w in route.operation.waypoints.in_order()])
 
     start = route.data.nodes[1]
     first = (start.x, start.z)
     # Before: clear, remove last, move, add (0, 0), add node 1.
     assert positions == [[first], [first, (5, 5)], [first, (0, 0)], [first], []]
-    assert route.operation.waypoints == []
+    assert route.operation.waypoints.in_order() == []
 
 
 def test_reset_drops_waypoints_and_their_undo(route):
@@ -277,7 +275,7 @@ def test_reset_drops_waypoints_and_their_undo(route):
 
     route.operation.reset()
 
-    assert route.operation.waypoints == []
+    assert route.operation.waypoints.in_order() == []
     assert not route.operation.undo_waypoints()
 
 
@@ -290,18 +288,18 @@ def test_leg_at_a_point_of_the_route_and_inserting_a_waypoint_there(route):
 
     route.operation.insert_waypoint(30, 1, {0: 1})
 
-    assert route.operation.waypoints[2] == Waypoint(30, 1)
+    assert route.operation.waypoints.in_order()[2] == Waypoint(30, 1)
     assert route.operation.legs_at(30, 0, 1.0) == {}
 
 
 def test_a_newer_change_cancels_the_running_search_and_the_last_route_stays_shown(route):
     route.find(1, (60, 0))
-    shown = route.operation.shown_route
+    shown = route.operation.shown_routes[0]
 
     route.operation.move_waypoint(1, 60, 1)
     route.operation.move_waypoint(1, 60, 2)
 
-    assert route.operation.shown_route is shown
+    assert route.operation.shown_routes[0] is shown
     route.wait()
     assert route.operation.route.points[-1] == pytest.approx((60, 2))
 
@@ -323,7 +321,9 @@ def test_waypoint_on_a_connection_splits_it_when_the_route_is_added(route):
     route.operation.add_waypoint(0, 0, 2)
     route.wait()
 
-    assert route.operation.waypoints[0] == Waypoint(-70, -20, connection=(10, 11), fraction=0.5)
+    assert route.operation.waypoints.in_order()[0] == Waypoint(
+        -70, -20, connection=(10, 11), fraction=0.5
+    )
     assert route.operation.apply()
 
     split = next(n for n in route.data.nodes.values() if (n.x, n.z) == (-70, -20))
@@ -339,13 +339,13 @@ def test_waypoint_on_a_connection_follows_its_nodes_and_is_freed_with_the_connec
     add_road(route, (10, -90, -20), (11, -50, -20))
     route.operation.add_waypoint_on_connection(10, 11, -70, -20)
 
-    route.history.push(
-        MoveNodesCommand(route.data, {11: (-50, 0, -20)}, {11: (-50, 0, -40)}, merge_key=None)
+    route.history.push(MoveNodesCommand(route.data, {11: (-50, 0, -40)}))
+    assert route.operation.waypoints.in_order()[0] == Waypoint(
+        -70, -30, connection=(10, 11), fraction=0.5
     )
-    assert route.operation.waypoints[0] == Waypoint(-70, -30, connection=(10, 11), fraction=0.5)
 
     route.history.push(DeleteNodesCommand(route.data, [11]))
-    assert route.operation.waypoints[0] == Waypoint(-70, -30)
+    assert route.operation.waypoints.in_order()[0] == Waypoint(-70, -30)
 
 
 def test_route_found_message_warns_about_poor_join_nodes(route):
@@ -434,7 +434,7 @@ def test_several_starts_or_ends_must_be_nodes(route):
 
     route.operation.add_start(1)
 
-    assert route.operation.starts == [0]
+    assert route.operation.waypoints.starts == [0]
     assert route.messages[-1] == "With several starts or ends, all starts and ends are nodes"
 
 
@@ -444,12 +444,12 @@ def test_a_click_with_several_ends_adds_a_waypoint_all_routes_share(route):
 
     route.operation.add_waypoint(50, 10)
 
-    key = max(route.operation.points)
-    assert all(keys[1:-1] == (key,) for keys in route.operation.routes)
+    key = max(route.operation.waypoints.points)
+    assert all(keys[1:-1] == (key,) for keys in route.operation.waypoints.routes)
     # A new end gets the waypoints all routes share.
     route.data.add_node(NodeData(6, 60, 0, -30))
     route.operation.add_end(6)
-    assert route.operation.routes[-1][1:-1] == (key,)
+    assert route.operation.waypoints.routes[-1][1:-1] == (key,)
 
 
 def test_routes_through_a_shared_waypoint_run_as_one_up_to_it(route):
@@ -509,8 +509,8 @@ def test_removing_a_start_takes_its_routes_and_backspace_the_last_added(route):
     route.data.add_node(NodeData(3, -60, 0, 30))
     find_tree(route, [1, 3], [2])
 
-    route.operation.remove_waypoint(route.operation.starts[0])
-    assert [keys for keys in route.operation.routes] == [(1, 2)]
+    route.operation.remove_waypoint(route.operation.waypoints.starts[0])
+    assert [keys for keys in route.operation.waypoints.routes] == [(1, 2)]
 
     route.operation.remove_last()
-    assert route.operation.ends == [] and route.operation.starts == [1]
+    assert route.operation.waypoints.ends == [] and route.operation.waypoints.starts == [1]

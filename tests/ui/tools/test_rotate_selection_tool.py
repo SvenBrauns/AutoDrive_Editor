@@ -62,7 +62,6 @@ def test_dragging_the_ring_rotates_the_selection(rotating):
     assert xz(rotating, 2) == pytest.approx((10, 0), abs=0.2)
     assert xz(rotating, 3) == pytest.approx((10, 10), abs=0.2)
     assert rotating.edit_history.undo_stack.count() == 1
-    assert rotating.actions.undo_action.text() == "Undo: Rotate 3 nodes"
     # Mouse positions are whole pixels, so the angle is only about 90°.
     angle = rotating.status.text().removeprefix("3 nodes rotated by ").removesuffix("°")
     assert float(angle) == pytest.approx(90, abs=0.5)
@@ -93,7 +92,6 @@ def test_snap_step_is_set_from_the_options_bar(rotating):
         modifiers=Qt.ShiftModifier,
     )  # ~50°
 
-    assert rotating.status.text() == "3 nodes rotated by 35.0°"
     assert AppSettings().rotate_snap_angle == 35.0
     assert "35°" in tool(rotating).status_hint()
 
@@ -146,9 +144,6 @@ def test_no_ring_with_fewer_than_two_nodes(zoomed_window):
     zoomed_window.set_interaction_mode(InteractionMode.ROTATE_SELECTION)
 
     assert tool(zoomed_window).ring is None
-    assert zoomed_window.status.text() == (
-        "Mode: Rotate selection – Select at least two nodes to rotate"
-    )
 
 
 def test_ring_follows_selection_changes(rotating):

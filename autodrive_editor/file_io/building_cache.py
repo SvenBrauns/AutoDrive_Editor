@@ -6,12 +6,12 @@ An entry is used while the file it was read from has the same size and modificat
 zipped mod those of the zip). The file can be deleted; it is written again.
 """
 
-import os
 import pickle
 from collections.abc import Callable, Hashable
 from pathlib import Path
 
 from autodrive_editor.error_log import logger
+from autodrive_editor.file_io.atomic_write import write_atomic
 
 # Raise when a reader returns something else, so entries of older editor versions are not used.
 VERSION = 3
@@ -49,12 +49,11 @@ class BuildingCache:
         if self.path is None or not self._changed:
             return
 
-        temporary = self.path.with_name(self.path.name + ".tmp")
+        content = pickle.dumps({"version": VERSION, "entries": self._entries})
 
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            temporary.write_bytes(pickle.dumps({"version": VERSION, "entries": self._entries}))
-            os.replace(temporary, self.path)
+            write_atomic(self.path, content)
         except OSError as error:
             logger.warning("The building cache could not be written: %s", error)
             return

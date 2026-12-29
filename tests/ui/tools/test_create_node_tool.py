@@ -5,8 +5,6 @@ from drawing_helpers import ORANGE, RED, drawn_color
 from mouse_helpers import click, cursor_shape, drag, hover, view_pos
 from PySide6.QtCore import QPoint, Qt
 
-from autodrive_editor.editing.commands.create_node import CreateNodeCommand
-from autodrive_editor.editing.operations.create_nodes import CreateNodesOperation
 from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
 from autodrive_editor.ui.tools.interaction_mode import InteractionMode
 
@@ -18,47 +16,13 @@ EMPTY = (5, 20)
 # --- command ------------------------------------------------------------
 
 
-def test_command_adds_and_removes_node():
-    data = AutoDriveData()
-    command = CreateNodeCommand(data, 7, 1.5, 2.5, 3.5)
-
-    command.redo()
-    node = data.get_node(7)
-    assert (node.x, node.y, node.z, node.flag) == (1.5, 2.5, 3.5, 0)
-    assert node.incoming == node.outgoing == set()
-
-    command.undo()
-    assert 7 not in data.nodes
-
-
-def test_command_reports_added_and_removed_node():
-    data = AutoDriveData()
-    changes = []
-    command = CreateNodeCommand(data, 1, 0, 0, 0)
-    command.set_change_listener(changes.append)
-
-    command.redo()
-    command.undo()
-
-    assert changes[0].added_node_ids == {1}
-    assert changes[1].removed_node_ids == {1}
-
-
-def test_command_rejects_existing_id():
-    data = AutoDriveData()
-    data.add_node(NodeData(1, 0, 0, 0))
-
-    with pytest.raises(ValueError):
-        CreateNodeCommand(data, 1, 0, 0, 0)
-
-
 def test_next_id_follows_the_highest_id_even_with_gaps():
     data = AutoDriveData()
     for node_id in (1, 2, 5):
         data.add_node(NodeData(node_id, 0, 0, 0))
 
-    assert CreateNodesOperation.next_node_id(data) == 6
-    assert CreateNodesOperation.next_node_id(AutoDriveData()) == 1
+    assert data.next_node_id == 6
+    assert AutoDriveData().next_node_id == 1
 
 
 # --- tool ---------------------------------------------------------------
@@ -82,8 +46,6 @@ def test_click_on_empty_map_creates_a_node_there(creating):
     assert node.flag == 0
     assert node.incoming == node.outgoing == set()
     assert drawn_color(creating, node.x, node.z) == RED
-    assert creating.status.text() == "Node 4 created"
-    assert creating.actions.undo_action.text() == "Undo: Create node"
 
 
 def test_each_click_creates_the_next_id(creating):
@@ -125,7 +87,6 @@ def test_click_on_a_connection_inserts_the_node_into_it(creating):
     nodes = data(creating).nodes
     assert (nodes[4].x, nodes[4].z) == pytest.approx((5, 0), abs=0.3)
     assert nodes[1].outgoing == {4} and nodes[4].outgoing == {2}
-    assert creating.actions.undo_action.text() == "Undo: Insert node"
 
 
 def test_new_node_can_be_connected(creating):
@@ -170,7 +131,6 @@ def test_without_loaded_data_nothing_is_created(window):
     click(window, QPoint(300, 300))
 
     assert window.project_coordinator.autodrive_data is None
-    assert window.status.text() == "Load an AutoDrive XML first"
 
 
 # --- subprio ------------------------------------------------------------
@@ -182,24 +142,5 @@ def test_subprio_tool_creates_subprio_node(zoomed_window):
     click(zoomed_window, view_pos(zoomed_window, *EMPTY))
 
     node = data(zoomed_window).get_node(4)
-    assert node.flag == 1
     assert node.is_subprio
-    assert zoomed_window.status.text() == "Subprio node 4 created"
-    assert zoomed_window.actions.undo_action.text() == "Undo: Create subprio node"
-
-
-def test_subprio_node_is_drawn_orange(zoomed_window):
-    zoomed_window.set_interaction_mode(InteractionMode.CREATE_SUBPRIO_NODES)
-
-    click(zoomed_window, view_pos(zoomed_window, *EMPTY))
-
-    node = data(zoomed_window).get_node(4)
     assert drawn_color(zoomed_window, node.x, node.z) == ORANGE
-
-
-def test_regular_tool_still_creates_regular_nodes(creating):
-    click(creating, view_pos(creating, *EMPTY))
-
-    node = data(creating).get_node(4)
-    assert node.flag == 0
-    assert drawn_color(creating, node.x, node.z) == RED

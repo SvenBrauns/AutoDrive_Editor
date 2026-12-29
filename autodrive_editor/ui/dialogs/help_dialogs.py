@@ -35,27 +35,33 @@ def show_about(parent):
     create_about_box(parent).exec()
 
 
-def create_version_history_dialog(parent) -> QDialog:
-    """CHANGELOG.md, shown as formatted text."""
-
+def _create_text_dialog(
+    parent, title: str, width: int, height: int
+) -> tuple[QDialog, QTextBrowser]:
     dialog = QDialog(parent)
-    dialog.setWindowTitle(tr("Version history"))
-    dialog.resize(640, 520)
-
+    dialog.setWindowTitle(title)
+    dialog.resize(width, height)
     browser = QTextBrowser(dialog)
-    browser.setOpenExternalLinks(True)
-
-    try:
-        browser.setMarkdown(CHANGELOG_PATH.read_text(encoding="utf-8"))
-    except OSError:
-        browser.setPlainText(tr("The version history could not be found."))
-
     buttons = QDialogButtonBox(QDialogButtonBox.Close, dialog)
     buttons.rejected.connect(dialog.reject)
 
     layout = QVBoxLayout(dialog)
     layout.addWidget(browser)
     layout.addWidget(buttons)
+
+    return dialog, browser
+
+
+def create_version_history_dialog(parent) -> QDialog:
+    """CHANGELOG.md, shown as formatted text."""
+
+    dialog, browser = _create_text_dialog(parent, tr("Version history"), 640, 520)
+    browser.setOpenExternalLinks(True)
+
+    try:
+        browser.setMarkdown(CHANGELOG_PATH.read_text(encoding="utf-8"))
+    except OSError:
+        browser.setPlainText(tr("The version history could not be found."))
 
     return dialog
 
@@ -68,22 +74,11 @@ def create_manual_dialog(parent) -> QDialog:
     """The manual in the editor's language, shown as formatted text. Links inside the manual
     and to the other language work; web links open in the browser."""
 
-    dialog = QDialog(parent)
+    dialog, browser = _create_text_dialog(parent, tr("Manual"), 760, 680)
     dialog.setObjectName("manual")
-    dialog.setWindowTitle(tr("Manual"))
-    dialog.resize(760, 680)
-
-    browser = QTextBrowser(dialog)
     browser.setOpenLinks(False)
     browser.anchorClicked.connect(lambda url: _follow_manual_link(browser, url))
     _load_manual(browser, MANUAL_PATHS[current_language()].name)
-
-    buttons = QDialogButtonBox(QDialogButtonBox.Close, dialog)
-    buttons.rejected.connect(dialog.reject)
-
-    layout = QVBoxLayout(dialog)
-    layout.addWidget(browser)
-    layout.addWidget(buttons)
 
     return dialog
 

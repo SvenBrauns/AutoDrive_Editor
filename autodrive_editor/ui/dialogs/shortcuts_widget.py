@@ -2,7 +2,6 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QKeySequenceEdit,
-    QMessageBox,
     QPushButton,
     QTreeWidget,
     QTreeWidgetItem,
@@ -12,7 +11,7 @@ from PySide6.QtWidgets import (
 
 from autodrive_editor.i18n import tr
 from autodrive_editor.ui.actions.shortcuts import ShortcutRegistry, find_conflict
-from autodrive_editor.ui.dialogs.messages import APP_TITLE
+from autodrive_editor.ui.dialogs.messages import confirm
 
 
 class ShortcutsWidget(QWidget):
@@ -84,17 +83,14 @@ class ShortcutsWidget(QWidget):
 
     def _ask_move(self, key: str, other_text: str) -> bool:
         shortcut = QKeySequence(key).toString(QKeySequence.NativeText)
-        answer = QMessageBox.question(
+        return confirm(
             self,
-            APP_TITLE,
             tr(
                 "{shortcut} is used by “{action}”. Assign it here instead?",
                 shortcut=shortcut,
                 action=other_text,
             ),
         )
-
-        return answer == QMessageBox.StandardButton.Yes
 
     def _show_keys(self):
         """Shows the first key of each action; further default keys (Redo: Ctrl+Shift+Z) are

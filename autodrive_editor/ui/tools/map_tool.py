@@ -2,20 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import shiboken6
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
 if TYPE_CHECKING:
     from autodrive_editor.ui.map_view.map_view import MapView
-
-
-def is_alive_in_scene(item, scene) -> bool:
-    """True if a tool's overlay item still exists in the scene.
-    Loading data clears the scene, which deletes such items."""
-
-    return item is not None and shiboken6.isValid(item) and item.scene() is scene
 
 
 class DragGesture:
@@ -77,9 +69,10 @@ class MapTool:
     and Backspace to the active tool. Zooming with the wheel and rotating with the
     middle button work the same for every tool and stay in MapView.
 
-    The default behaviour pans the map by left dragging. Tools override
-    the mouse methods for their own gestures and fall back to the
-    panning helpers where the map should still move.
+    The default behaviour pans the map by left dragging; click() gets a left
+    click that did not pan. Tools override the mouse methods for their own
+    gestures and fall back to the panning helpers where the map should still
+    move.
 
     A right-click does the same as Esc and calls cancel(). Tools that
     use the right button themselves set RIGHT_CLICK_CANCELS to False.
@@ -113,9 +106,13 @@ class MapTool:
         if event.button() != Qt.LeftButton:
             return False
 
-        self._end_pan()
+        if not self._end_pan():
+            self.click(event)
 
         return True
+
+    def click(self, event: QMouseEvent):
+        """A left click; releasing the button after panning is none."""
 
     def mouse_double_click(self, event: QMouseEvent) -> bool:
         """Called for the second press of a double-click. Returns False to treat it as a press."""
@@ -154,8 +151,10 @@ class MapTool:
         return None
 
     def cursor_at(self, view_position: QPoint) -> Qt.CursorShape:
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
+        return Qt.ClosedHandCursor if self._pan.is_dragging else self.hover_cursor(view_position)
+
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
+        """The cursor while no button is held."""
 
         return Qt.OpenHandCursor
 

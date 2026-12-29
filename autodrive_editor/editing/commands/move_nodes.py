@@ -17,10 +17,9 @@ class MoveNodesCommand(EditCommand):
     def __init__(
         self,
         autodrive_data: AutoDriveData,
-        old_positions: dict[int, NodePosition],
         new_positions: dict[int, NodePosition],
-        merge_key=None,
         text: str | None = None,
+        merge_key=None,
     ):
         node_count = len(new_positions)
 
@@ -31,20 +30,8 @@ class MoveNodesCommand(EditCommand):
 
         super().__init__(text, autodrive_data)
 
-        if set(old_positions) != set(new_positions):
-            raise ValueError("Old and new positions must contain the same nodes.")
-
-        if not new_positions:
-            raise ValueError("No nodes to move were given.")
-
-        for node_id in new_positions:
-            if node_id not in autodrive_data.nodes:
-                raise ValueError(f"Node ID {node_id} does not exist.")
-
-        self.old_positions = self._normalize_positions(old_positions)
-
-        self.new_positions = self._normalize_positions(new_positions)
-
+        self.new_positions = new_positions
+        self.old_positions = {i: autodrive_data.nodes[i].position for i in new_positions}
         self.merge_key = merge_key
 
         self._update_obsolete_state()
@@ -56,9 +43,6 @@ class MoveNodesCommand(EditCommand):
         return self.COMMAND_ID
 
     def mergeWith(self, other) -> bool:
-        if not isinstance(other, MoveNodesCommand):
-            return False
-
         if (
             self.merge_key is None
             or other.merge_key != self.merge_key
@@ -67,7 +51,7 @@ class MoveNodesCommand(EditCommand):
         ):
             return False
 
-        self.new_positions = dict(other.new_positions)
+        self.new_positions = other.new_positions
 
         self._update_obsolete_state()
 
@@ -83,9 +67,7 @@ class MoveNodesCommand(EditCommand):
         for node_id, (x, y, z) in positions.items():
             node = self.autodrive_data.nodes[node_id]
 
-            node.x = x
-            node.y = y
-            node.z = z
+            node.x, node.y, node.z = x, y, z
 
         return DataChange(moved_node_ids=frozenset(positions))
 
@@ -93,9 +75,3 @@ class MoveNodesCommand(EditCommand):
         # Qt drops obsolete commands, so a move that ends where it
         # started does not leave an empty undo step behind.
         self.setObsolete(self.old_positions == self.new_positions)
-
-    @staticmethod
-    def _normalize_positions(positions: dict[int, NodePosition]) -> dict[int, NodePosition]:
-        return {
-            int(node_id): (float(x), float(y), float(z)) for node_id, (x, y, z) in positions.items()
-        }

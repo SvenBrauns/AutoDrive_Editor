@@ -1,6 +1,7 @@
-from PySide6.QtWidgets import QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QDoubleSpinBox, QFormLayout, QVBoxLayout
 
 from autodrive_editor.i18n import tr
+from autodrive_editor.ui.controls.inputs import ok_cancel_buttons
 
 
 class NodePositionDialog(QDialog):
@@ -18,11 +19,7 @@ class NodePositionDialog(QDialog):
         self.y_input = self._spin_box(y)
         self.z_input = self._spin_box(z)
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
-        )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        buttons = ok_cancel_buttons(self)
 
         form = QFormLayout()
         form.addRow("X:", self.x_input)

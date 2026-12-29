@@ -2,8 +2,8 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 
 from autodrive_editor.rendering.display_style import DisplayStyle
+from autodrive_editor.rendering.label_placer import LabelPlacer
 from autodrive_editor.rendering.layers.map_layer_item import MapLayerItem
-from autodrive_editor.rendering.layers.marker_layer import grid_cells
 from autodrive_editor.rendering.layers.node_layer import node_diameter_px, node_opacity
 from autodrive_editor.rendering.screen_size import view_scale
 from autodrive_editor.rendering.spatial.node_index import NodeSpatialIndex
@@ -55,24 +55,15 @@ class NodeLabelLayerItem(MapLayerItem):
         height = self._font_metrics.height()
 
         labels = []
-        placed_by_cell: dict[tuple[int, int], list[QRectF]] = {}
+        placer = LabelPlacer()
 
         for node in sorted(self.node_index.get_nodes_in_rect(area), key=lambda n: n.node_id):
             text = str(node.node_id)
             point = transform.map(QPointF(node.x, node.z))
             width = self._font_metrics.horizontalAdvance(text) + 2 * LABEL_PADDING_X
             rect = QRectF(point.x() + offset, point.y() - height / 2, width, height)
-            cells = grid_cells(rect)
 
-            if any(
-                rect.intersects(other) for cell in cells for other in placed_by_cell.get(cell, ())
-            ):
-                continue
-
-            for cell in cells:
-                placed_by_cell.setdefault(cell, []).append(rect)
-
-            if rect.intersects(device_rect):
+            if placer.place(rect) and rect.intersects(device_rect):
                 labels.append((node.node_id, text, rect))
 
         painter.save()

@@ -69,9 +69,9 @@ class FieldRingOperation(EditOperation):
     def create_at(self, x: float, z: float) -> bool:
         """Creates the ring of the field at the map position as one undo step."""
 
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if autodrive_data is None:
             return False
 
         rings = self.rings_at(x, z)

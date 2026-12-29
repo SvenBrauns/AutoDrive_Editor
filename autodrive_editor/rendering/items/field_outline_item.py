@@ -1,8 +1,10 @@
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QFont, QPainter, QPolygonF
 from PySide6.QtWidgets import QGraphicsItem
 
 from autodrive_editor.file_io.ground_map import Field
+from autodrive_editor.rendering.layers.map_layer_item import bounds_of
+from autodrive_editor.rendering.screen_size import cosmetic_pen
 
 OUTLINE_COLOR = QColor(255, 235, 120)
 OUTLINE_PX = 1.5
@@ -25,10 +27,7 @@ class FieldOutlineItem(QGraphicsItem):
         self.fields = [
             (field, QPolygonF([QPointF(x, z) for x, z in field.points])) for field in fields
         ]
-        self.bounds = QRectF()
-
-        for _, polygon in self.fields:
-            self.bounds = self.bounds.united(polygon.boundingRect())
+        self.bounds = bounds_of([polygon for _, polygon in self.fields])
 
     def boundingRect(self) -> QRectF:
         return self.bounds
@@ -41,10 +40,8 @@ class FieldOutlineItem(QGraphicsItem):
             if polygon.boundingRect().intersects(exposed)
         ]
 
-        pen = QPen(OUTLINE_COLOR, OUTLINE_PX)
-        pen.setCosmetic(True)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setPen(pen)
+        painter.setPen(cosmetic_pen(OUTLINE_COLOR, OUTLINE_PX))
         painter.setBrush(Qt.NoBrush)
 
         for _, polygon in shown:

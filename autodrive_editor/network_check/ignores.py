@@ -44,7 +44,7 @@ def ignore_key(autodrive_data: AutoDriveData, kind: str, problem) -> IgnoreKey |
         if node is None:
             return None
 
-        positions.add(tuple(round(value, POSITION_DECIMALS) for value in (node.x, node.y, node.z)))
+        positions.add(tuple(round(value, POSITION_DECIMALS) for value in node.position))
 
     return kind, frozenset(positions)
 

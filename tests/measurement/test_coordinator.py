@@ -29,7 +29,7 @@ def test_node_anchored_point_is_not_grabbed(measuring):
     click(measuring, view_pos(measuring, *FREE))
 
     coordinator = measuring.measurement_coordinator
-    coordinator.handle_press(view_pos(measuring, 0, 0), None)
+    coordinator.handle_press(view_pos(measuring, 0, 0))
 
     assert not coordinator.is_point_dragging
 
@@ -68,7 +68,7 @@ def test_points_follow_moved_and_deleted_nodes(measuring):
     coordinator = measuring.measurement_coordinator
     state = coordinator.state
 
-    measuring.edit_history.push(MoveNodesCommand(data, {3: (20, 0, 0)}, {3: (20, 0, 15)}))
+    measuring.edit_history.push(MoveNodesCommand(data, {3: (20, 0, 15)}))
 
     assert state.calculate_result().value == pytest.approx(25.0)
     assert coordinator._end_handle.pos() == QPointF(20, 15)

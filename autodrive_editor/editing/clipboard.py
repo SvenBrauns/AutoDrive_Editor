@@ -57,7 +57,7 @@ def nodes_for_paste(
     number, e.g. "Tankstelle (2)". height_at gives the terrain height;
     without it (or outside the heightmap) the copied height stays."""
 
-    next_id = max(autodrive_data.nodes, default=0) + 1
+    next_id = autodrive_data.next_node_id
     new_ids = {node.node_id: next_id + index for index, node in enumerate(content.nodes)}
 
     dx, dz = offset
@@ -79,7 +79,7 @@ def nodes_for_paste(
             )
         )
 
-    taken = {(marker.name, marker.group) for marker in autodrive_data.markers.values()}
+    taken = autodrive_data.marker_names()
     markers = []
 
     for original in content.markers:

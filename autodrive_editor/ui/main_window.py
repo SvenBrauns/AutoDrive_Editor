@@ -9,16 +9,14 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QMainWindow,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from autodrive_editor.editing.commands.edit_command import DataChange
-from autodrive_editor.editing.edit_context import EditContext
+from autodrive_editor.editing.edit_context import EditContext, EditOperation
 from autodrive_editor.editing.edit_history import EditHistory
 from autodrive_editor.editing.operations.align_nodes import AlignNodesOperation
-from autodrive_editor.editing.operations.bunker_silos import BunkerSiloOperation
 from autodrive_editor.editing.operations.clipboard import ClipboardOperation
 from autodrive_editor.editing.operations.connect_nodes import ConnectNodesOperation
 from autodrive_editor.editing.operations.create_nodes import CreateNodesOperation
@@ -34,13 +32,13 @@ from autodrive_editor.editing.operations.node_position import NodePositionOperat
 from autodrive_editor.editing.operations.node_types import NodeTypeOperation
 from autodrive_editor.editing.operations.parallel_lane import ParallelLaneOperation
 from autodrive_editor.editing.operations.parking_spots import (
+    BunkerSiloOperation,
     ParkingSpotOperation,
 )
 from autodrive_editor.editing.operations.reverse_direction import ReverseDirectionOperation
 from autodrive_editor.editing.operations.road_network import RoadNetworkOperation
 from autodrive_editor.editing.operations.rotate_selection import RotateSelectionOperation
 from autodrive_editor.editing.operations.stations import StationOperation
-from autodrive_editor.editing.path_shapes import PathShape
 from autodrive_editor.error_log import set_debug_logging
 from autodrive_editor.file_io.autodrive_xml import ConfigFormat
 from autodrive_editor.file_io.building_cache import BuildingCache
@@ -48,12 +46,9 @@ from autodrive_editor.file_io.game_files import GameFiles
 from autodrive_editor.i18n import tr
 from autodrive_editor.measurement.coordinator import MeasurementCoordinator
 from autodrive_editor.model.autodrive_data import (
-    REGULAR_FLAG,
-    SUBPRIO_FLAG,
     AutoDriveData,
     NodeData,
 )
-from autodrive_editor.model.connections import ConnectionType
 from autodrive_editor.network_check.ignores import IgnoreStore
 from autodrive_editor.paths import MARKER_ICON_PATH, user_data_directory
 from autodrive_editor.project.autosave import AutosaveStore
@@ -68,7 +63,7 @@ from autodrive_editor.terrain.background_map import Background, BackgroundMap
 from autodrive_editor.terrain.heightmap import Heightmap
 from autodrive_editor.terrain.map_cache import MapCache
 from autodrive_editor.ui.actions.main_window_actions import MainWindowActions
-from autodrive_editor.ui.actions.tool_catalog import CONNECT_TOOL, MEASURE_TOOL, MERGED_TOOLS
+from autodrive_editor.ui.actions.tool_catalog import MEASURE_TOOL
 from autodrive_editor.ui.controls.grid_coordinator import GridCoordinator
 from autodrive_editor.ui.dialogs.building_types_dialog import BuildingTypesDialog
 from autodrive_editor.ui.dialogs.marker_dialog import MarkerDialog
@@ -78,39 +73,24 @@ from autodrive_editor.ui.dialogs.settings_dialog import SettingsDialog
 from autodrive_editor.ui.file_controller import FileController
 from autodrive_editor.ui.generator_controller import GeneratorController
 from autodrive_editor.ui.map_import_controller import MapImportController
+from autodrive_editor.ui.map_tools import create_tool_options, register_map_tools
 from autodrive_editor.ui.map_view.map_view import MapView
 from autodrive_editor.ui.map_view.rotation_controller import ViewRotationController
 from autodrive_editor.ui.network_check_controller import NetworkCheckController
 from autodrive_editor.ui.panels.check_dock import CheckDock
-from autodrive_editor.ui.panels.connect_options import ConnectOptionsWidget
 from autodrive_editor.ui.panels.debug_dock import DebugDock
-from autodrive_editor.ui.panels.debug_dock_coordinator import DebugDockCoordinator
 from autodrive_editor.ui.panels.display_options_dialog import DisplayOptionsDialog
 from autodrive_editor.ui.panels.inspector_dock import InspectorDock
 from autodrive_editor.ui.panels.marker_dock import MarkerDock
 from autodrive_editor.ui.panels.node_info_formatter import NodeInfoFormatter
 from autodrive_editor.ui.panels.open_screen import OpenScreen
 from autodrive_editor.ui.panels.options_bar import OptionsBar
-from autodrive_editor.ui.panels.parallel_lane_options import ParallelLaneOptionsWidget
-from autodrive_editor.ui.panels.path_options import PathOptionsWidget
-from autodrive_editor.ui.panels.rotate_options import RotateOptionsWidget
 from autodrive_editor.ui.picture_capture_controller import PictureCaptureController
 from autodrive_editor.ui.planning_controller import PlanningController
 from autodrive_editor.ui.reload_controller import ReloadController
 from autodrive_editor.ui.theme import apply_theme
-from autodrive_editor.ui.tools.connect_nodes_tool import ConnectNodesTool
-from autodrive_editor.ui.tools.create_node_tool import CreateNodeTool
-from autodrive_editor.ui.tools.delete_nodes_tool import DeleteNodesTool
 from autodrive_editor.ui.tools.generate_tool import GenerateTask
 from autodrive_editor.ui.tools.interaction_mode import InteractionMode
-from autodrive_editor.ui.tools.measure_tool import MeasureTool
-from autodrive_editor.ui.tools.move_nodes_tool import MoveNodesTool
-from autodrive_editor.ui.tools.node_click_tool import NodeClickTool
-from autodrive_editor.ui.tools.parallel_lane_tool import ParallelLaneTool
-from autodrive_editor.ui.tools.path_tool import PathTool
-from autodrive_editor.ui.tools.rotate_selection_tool import RotateSelectionTool
-from autodrive_editor.ui.tools.select_tool import SelectTool
-from autodrive_editor.ui.tools.toggle_node_type_tool import ToggleNodeTypeTool
 from autodrive_editor.ui.update_controller import UpdateController
 from autodrive_editor.ui.vehicle_parking_controller import VehicleParkingController
 
@@ -161,7 +141,8 @@ class MainWindow(QMainWindow):
         self._create_map_layers()
         self._create_selection_and_measurement()
         self._create_edit_operations()
-        self._register_map_tools()
+        self._tool_before_measuring = self.view.interaction_mode
+        register_map_tools(self)
         self._create_project_coordinator()
         self._create_file_controllers()
         self._create_planning()
@@ -183,15 +164,11 @@ class MainWindow(QMainWindow):
         )
 
         self.actions = MainWindowActions(self)
-        self._create_tool_options()
+        create_tool_options(self)
 
         self._create_open_screen()
         self._create_grid_coordinator()
         self._connect_signals()
-
-        # Created after the renderer is connected to the view, so the
-        # dock reads the renderer state after it has been updated.
-        self._create_debug_dock_coordinator()
 
         self._restore_layout()
 
@@ -371,11 +348,7 @@ class MainWindow(QMainWindow):
 
         node = autodrive_data.nodes[node_ids[0]]
 
-        # Zoom in far enough to see the node.
-        if self.view.zoom_level < self.FOCUS_MARKER_ZOOM:
-            self.view.set_zoom_level(self.FOCUS_MARKER_ZOOM)
-
-        self.view.centerOn(node.x, node.z)
+        self.focus_place(node.x, node.z)
         self.node_selection.replace(set(node_ids), node.node_id)
 
     def zoom_to_selection(self):
@@ -447,9 +420,6 @@ class MainWindow(QMainWindow):
         return bool(dialog.exec())
 
     def apply_display_style(self, display_style: DisplayStyle):
-        if not isinstance(display_style, DisplayStyle):
-            raise TypeError("Invalid display style.")
-
         self.scene_renderer.set_display_style(display_style)
 
         self._set_status(tr("Display options applied"))
@@ -489,7 +459,7 @@ class MainWindow(QMainWindow):
             node_selection=self.node_selection,
             node_info_formatter=self.node_info_formatter,
             autodrive_data_provider=self._get_autodrive_data,
-            connection_at=self._get_connection_at,
+            connection_at=self.connection_at,
             parent=self,
         )
 
@@ -523,7 +493,7 @@ class MainWindow(QMainWindow):
         self.delete_nodes_operation = DeleteNodesOperation(context, parent=self)
         self.connect_nodes_operation = ConnectNodesOperation(
             context,
-            connection_at=self._get_connection_at,
+            connection_at=self.connection_at,
             height_for_new_node=lambda *args: self.create_nodes_operation.height_for_new_node(
                 *args
             ),
@@ -532,7 +502,7 @@ class MainWindow(QMainWindow):
         self.rotate_selection_operation = RotateSelectionOperation(context, parent=self)
         self.rotate_selection_operation.snap_angle = self.settings.rotate_snap_angle
         self.create_nodes_operation = CreateNodesOperation(
-            context, connection_at=self._get_connection_at, parent=self
+            context, connection_at=self.connection_at, parent=self
         )
         self.node_type_operation = NodeTypeOperation(context, parent=self)
         self.align_nodes_operation = AlignNodesOperation(context, parent=self)
@@ -583,7 +553,7 @@ class MainWindow(QMainWindow):
         )
 
         self.reverse_direction_operation = ReverseDirectionOperation(
-            context, connection_at=self._get_connection_at, parent=self
+            context, connection_at=self.connection_at, parent=self
         )
 
         self.marker_operation = MarkerOperation(
@@ -641,30 +611,6 @@ class MainWindow(QMainWindow):
             parent=self,
         )
 
-        self.edit_operations = [
-            self.move_nodes_operation,
-            self.delete_nodes_operation,
-            self.connect_nodes_operation,
-            self.rotate_selection_operation,
-            self.create_nodes_operation,
-            self.node_type_operation,
-            self.align_nodes_operation,
-            self.create_path_operation,
-            self.parallel_lane_operation,
-            self.clipboard_operation,
-            self.node_position_operation,
-            self.parking_spot_operation,
-            self.station_operation,
-            self.bunker_silo_operation,
-            self.reverse_direction_operation,
-            self.marker_operation,
-            self.network_check_operation,
-            self.find_route_operation,
-            self.junction_operation,
-            self.road_network_operation,
-            self.field_ring_operation,
-        ]
-
     def _create_project_coordinator(self):
         self.project_coordinator = ProjectCoordinator(
             scene=self.scene,
@@ -689,11 +635,9 @@ class MainWindow(QMainWindow):
 
     def _game_files(self) -> GameFiles:
         installation = self.settings.install_folder
-        game_folder = self.settings.game_folder
 
         return GameFiles(
-            installation.path if installation is not None else None,
-            game_folder.mods_directory if game_folder is not None else None,
+            installation.path if installation is not None else None, self.settings.mods_directory
         )
 
     def _create_file_controllers(self):
@@ -750,7 +694,7 @@ class MainWindow(QMainWindow):
             self.planning,
             self.project_coordinator,
             self._game_files,
-            self._get_connection_at,
+            self.connection_at,
             find_route=self.find_route_operation,
             move_nodes=self.move_nodes_operation,
             junction=self.junction_operation,
@@ -761,150 +705,6 @@ class MainWindow(QMainWindow):
             field_ring=self.field_ring_operation,
         )
         self.view.register_tool(InteractionMode.GENERATE, self.generators.tool)
-
-    def _register_map_tools(self):
-        self.view.register_tool(
-            InteractionMode.SELECT, SelectTool(self.view, self.selection_coordinator)
-        )
-
-        for interaction_mode, flag in (
-            (InteractionMode.CREATE_NODES, REGULAR_FLAG),
-            (InteractionMode.CREATE_SUBPRIO_NODES, SUBPRIO_FLAG),
-        ):
-            self.view.register_tool(
-                interaction_mode, CreateNodeTool(self.view, self.create_nodes_operation, flag)
-            )
-
-        self.view.register_tool(
-            InteractionMode.TOGGLE_NODE_TYPE,
-            ToggleNodeTypeTool(self.view, self.node_type_operation),
-        )
-
-        self.view.register_tool(
-            InteractionMode.REVERSE_DIRECTION,
-            NodeClickTool(
-                self.view,
-                self.reverse_direction_operation.reverse_at,
-                tr("Click a connection to reverse its direction"),
-                is_target=lambda view_position: self._get_connection_at(view_position) is not None,
-            ),
-        )
-
-        self.view.register_tool(
-            InteractionMode.MOVE_NODES, MoveNodesTool(self.view, self.move_nodes_operation)
-        )
-
-        self.view.register_tool(
-            InteractionMode.EDIT_NODE_POSITION,
-            NodeClickTool(
-                self.view,
-                self.node_position_operation.edit_at,
-                tr("Click a node to enter its position"),
-            ),
-        )
-
-        self.view.register_tool(
-            InteractionMode.ROTATE_SELECTION,
-            RotateSelectionTool(
-                self.view,
-                self.rotate_selection_operation,
-                z_value=(self.scene_renderer.display_style.selected_node_z + 1),
-            ),
-        )
-
-        self.view.register_tool(
-            InteractionMode.DELETE_NODES, DeleteNodesTool(self.view, self.delete_nodes_operation)
-        )
-        self.view.register_tool(
-            InteractionMode.DELETE_RECONNECT,
-            DeleteNodesTool(self.view, self.delete_nodes_operation, reconnect=True),
-        )
-
-        connect_tools = (
-            (InteractionMode.CONNECT_REGULAR, ConnectionType.REGULAR, "regular_connection_color"),
-            (InteractionMode.CONNECT_DUAL, ConnectionType.DUAL, "dual_connection_color"),
-            (InteractionMode.CONNECT_REVERSE, ConnectionType.REVERSE, "reverse_connection_color"),
-        )
-
-        for interaction_mode, connection_type, color_name in connect_tools:
-            self.view.register_tool(
-                interaction_mode,
-                ConnectNodesTool(
-                    self.view,
-                    self.connect_nodes_operation,
-                    connection_type,
-                    color_provider=(
-                        lambda name=color_name: getattr(self.scene_renderer.display_style, name)
-                    ),
-                    z_value=(self.scene_renderer.display_style.selected_node_z + 1),
-                ),
-            )
-
-        self._register_align_tools()
-
-        self._register_path_tools()
-
-        self._register_marker_tools()
-
-        self._tool_before_measuring = self.view.interaction_mode
-        measure_tool = MeasureTool(self.view, self.measurement_coordinator, self.end_measuring)
-
-        for mode in MEASURE_TOOL.modes:
-            self.view.register_tool(mode, measure_tool)
-
-    def _register_align_tools(self):
-        operation = self.align_nodes_operation
-        reference_hint = tr("Select nodes, then click the reference node")
-
-        tools = (
-            (InteractionMode.ALIGN_HORIZONTAL, operation.align_horizontal_at, reference_hint),
-            (InteractionMode.ALIGN_VERTICAL, operation.align_vertical_at, reference_hint),
-            (InteractionMode.ALIGN_HEIGHT, operation.align_height_at, reference_hint),
-            (
-                InteractionMode.HEIGHT_FROM_TERRAIN,
-                operation.height_from_terrain_at,
-                tr("Select nodes, then click one of them"),
-            ),
-        )
-
-        for interaction_mode, click, hint in tools:
-            self.view.register_tool(interaction_mode, NodeClickTool(self.view, click, hint))
-
-    def _register_path_tools(self):
-        display_style = self.scene_renderer.display_style
-        shapes = {
-            InteractionMode.DRAW_LINE: PathShape.LINE,
-            InteractionMode.DRAW_BEZIER: PathShape.BEZIER,
-            InteractionMode.DRAW_ARC: PathShape.ARC,
-        }
-        # One tool for the three shapes, so switching the shape keeps a half drawn path.
-        path_tool = PathTool(
-            self.view,
-            self.create_path_operation,
-            shapes,
-            color_provider=(
-                lambda connection_type: getattr(
-                    self.scene_renderer.display_style, f"{connection_type.value}_connection_color"
-                )
-            ),
-            node_diameter=display_style.node_diameter,
-            z_value=display_style.selected_node_z + 1,
-        )
-
-        for interaction_mode in shapes:
-            self.view.register_tool(interaction_mode, path_tool)
-
-        self.view.register_tool(
-            InteractionMode.DRAW_PARALLEL,
-            ParallelLaneTool(
-                self.view,
-                self.selection_coordinator,
-                self.parallel_lane_operation,
-                color_provider=lambda: self.scene_renderer.display_style.regular_connection_color,
-                node_diameter=display_style.node_diameter,
-                z_value=display_style.selected_node_z + 1,
-            ),
-        )
 
     def _show_road_places(self, places):
         self.check_dock.set_road_places(places)
@@ -927,129 +727,11 @@ class MainWindow(QMainWindow):
         self.generators.set_task(task)
         self.set_interaction_mode(InteractionMode.GENERATE)
 
-    def _create_tool_options(self):
-        """The variant buttons of the merged tools and the options of the Rotate, Generate and
-        Draw tools in the options bar."""
-
-        for tool in MERGED_TOOLS:
-            self.options_bar.add_variants(
-                {mode: self.actions.tool_actions[mode] for mode in tool.modes}
-            )
-
-        rotate_options = RotateOptionsWidget(self.rotate_selection_operation.snap_angle)
-
-        def apply_snap_angle(angle):
-            self.rotate_selection_operation.snap_angle = angle
-            self.settings.set_rotate_snap_angle(angle)
-
-        rotate_options.snap_angle_changed.connect(apply_snap_angle)
-        self.options_bar.add_options([InteractionMode.ROTATE_SELECTION], rotate_options)
-
-        align_button = QToolButton()
-        align_button.setDefaultAction(self.actions.align_measurement_action)
-        align_button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        align_button.setAutoRaise(True)
-        self.options_bar.add_options(MEASURE_TOOL.modes, align_button)
-
-        self.options_bar.add_options(
-            [InteractionMode.GENERATE], self.generators.create_options(self.actions)
-        )
-
-        self.connect_options = ConnectOptionsWidget(
-            lambda flag: setattr(self.connect_nodes_operation, "node_flag", flag)
-        )
-        self.options_bar.add_options(CONNECT_TOOL.modes, self.connect_options)
-
-        # One options widget for the three draw tools.
-        self.path_options = PathOptionsWidget(self.create_path_operation.options)
-        self.path_options.options_changed.connect(self._apply_path_options)
-        self.path_options.apply_requested.connect(self.create_path_operation.apply)
-        self.options_bar.add_options(
-            [InteractionMode.DRAW_LINE, InteractionMode.DRAW_ARC, InteractionMode.DRAW_BEZIER],
-            self.path_options,
-        )
-
-        operation = self.parallel_lane_operation
-        self.parallel_lane_options = ParallelLaneOptionsWidget(operation.options)
-        self.parallel_lane_options.options_changed.connect(operation.set_options)
-        self.parallel_lane_options.apply_requested.connect(operation.apply)
-        operation.distance_changed.connect(self.parallel_lane_options.set_distance)
-        self.options_bar.add_options([InteractionMode.DRAW_PARALLEL], self.parallel_lane_options)
-
-        def update_apply_button():
-            self.path_options.apply_button.setEnabled(self.create_path_operation.is_adjusting)
-
-        self.create_path_operation.preview_changed.connect(update_apply_button)
-        update_apply_button()
-
-        def show_tool(mode):
-            self.options_bar.show_tool(mode)
-            self.path_options.set_control_points_visible(mode == InteractionMode.DRAW_BEZIER)
-
-        self.view.interaction_mode_changed.connect(show_tool)
-        show_tool(self.view.interaction_mode)
-
-    def _apply_path_options(self, options):
-        self.create_path_operation.set_options(options)
-        self.settings.set_path_options(options)
-
-    def _register_marker_tools(self):
-        operation = self.marker_operation
-
-        def move_hint():
-            if operation.move_source_id is None:
-                return tr("Click a node with a marker to pick up the marker")
-
-            return tr("Click the target node (right-click or Esc cancels)")
-
-        tools = (
-            (
-                InteractionMode.ADD_MARKER,
-                operation.add_at,
-                tr("Click a node without a marker"),
-                None,
-            ),
-            (
-                InteractionMode.EDIT_MARKER,
-                operation.edit_at,
-                tr("Click a node with a marker"),
-                None,
-            ),
-            (InteractionMode.MOVE_MARKER, operation.move_click, move_hint, operation.cancel_move),
-            (
-                InteractionMode.DELETE_MARKER,
-                operation.delete_at,
-                tr("Click a node with a marker"),
-                None,
-            ),
-        )
-
-        for interaction_mode, click, hint, cancel in tools:
-            self.view.register_tool(
-                interaction_mode, NodeClickTool(self.view, click, hint, cancel=cancel)
-            )
-
     def _create_grid_coordinator(self):
         self.grid_coordinator = GridCoordinator(
             background_map=self.background_map,
-            grid_controls=self.actions.grid_controls,
+            grid_controls=self.actions.top_toolbar.grid_controls,
             parent=self,
-        )
-
-    def _create_debug_dock_coordinator(self):
-        self.debug_dock_coordinator = DebugDockCoordinator(
-            debug_dock=self.debug_dock,
-            view=self.view,
-            scene_renderer=self.scene_renderer,
-            parent=self,
-        )
-
-        self.selection_coordinator.selection_state_changed.connect(
-            self.debug_dock_coordinator.refresh
-        )
-
-        self.project_coordinator.debug_refresh_requested.connect(
-            self.debug_dock_coordinator.refresh
         )
 
     def _get_terrain_height(self, x: float, z: float) -> float | None:
@@ -1077,16 +759,11 @@ class MainWindow(QMainWindow):
         if not viewport.rect().contains(view_position):
             view_position = viewport.rect().center()
 
-        scene_position = self.view.mapToScene(view_position)
+        return self.view.mapToScene(view_position).toTuple()
 
-        return scene_position.x(), scene_position.y()
-
-    def _get_connection_at(self, view_position):
-        scene_position = self.view.mapToScene(view_position)
-
+    def connection_at(self, view_position):
         return self.scene_renderer.get_connection_at(
-            scene_position.x(),
-            scene_position.y(),
+            *self.view.mapToScene(view_position).toTuple(),
             tolerance=self.CONNECTION_CLICK_TOLERANCE / self.view.zoom_level,
         )
 
@@ -1177,11 +854,14 @@ class MainWindow(QMainWindow):
         self.files.confirm_save = self.network_check.confirm_save
 
     def _create_debug_dock(self):
-        self.debug_dock = DebugDock(self)
+        self.debug_dock = DebugDock(self.view, self.scene_renderer, self)
 
         self.addDockWidget(Qt.RightDockWidgetArea, self.debug_dock)
 
         self.debug_dock.hide()
+
+        self.selection_coordinator.selection_state_changed.connect(self.debug_dock.refresh)
+        self.project_coordinator.debug_refresh_requested.connect(self.debug_dock.refresh)
 
     def _create_inspector_dock(self):
         """Tabbed with the Markers dock, on top."""
@@ -1239,7 +919,7 @@ class MainWindow(QMainWindow):
         self.picture_capture.running_changed.connect(self._update_refresh_action)
         self.picture_capture.refresh_active_changed.connect(self._handle_refresh_active)
 
-        for operation in self.edit_operations:
+        for operation in self.findChildren(EditOperation):
             operation.status_changed.connect(self._set_status)
 
         # Keeps the tool buttons right even when the mode is changed
@@ -1263,10 +943,10 @@ class MainWindow(QMainWindow):
 
         self.actions.reset_rotation_action.setEnabled(rotation_active)
 
-        self.actions.rotation_controls.set_rotation_angle(rotation_angle)
+        self.actions.top_toolbar.rotation_controls.set_rotation_angle(rotation_angle)
 
     def _handle_rotation_step_changed(self, rotation_step: float):
-        self.actions.rotation_controls.set_rotation_step(rotation_step)
+        self.actions.top_toolbar.rotation_controls.set_rotation_step(rotation_step)
 
     def _handle_autodrive_data_loaded(self, autodrive_data):
         # Edits of the previous data cannot be undone on new data.

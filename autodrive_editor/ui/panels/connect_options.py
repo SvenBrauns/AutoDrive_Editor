@@ -1,7 +1,7 @@
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QWidget
 
 from autodrive_editor.i18n import tr
-from autodrive_editor.model.autodrive_data import REGULAR_FLAG, SUBPRIO_FLAG
+from autodrive_editor.ui.controls.inputs import flag_box, option_row
 
 
 class ConnectOptionsWidget(QWidget):
@@ -10,14 +10,6 @@ class ConnectOptionsWidget(QWidget):
     def __init__(self, set_flag, parent=None):
         super().__init__(parent)
 
-        self.flag_box = QComboBox(self)
-        self.flag_box.setToolTip(tr("Type of the new nodes"))
-        self.flag_box.addItem("Regular", REGULAR_FLAG)
-        self.flag_box.addItem("Subprio", SUBPRIO_FLAG)
+        self.flag_box = flag_box()
         self.flag_box.currentIndexChanged.connect(lambda: set_flag(self.flag_box.currentData()))
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QLabel(tr("Node type"), self))
-        layout.addWidget(self.flag_box)
-        layout.addStretch(1)
+        option_row((tr("Node type"), self.flag_box), parent=self)

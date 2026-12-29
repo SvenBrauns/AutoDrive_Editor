@@ -52,7 +52,7 @@ class MeasureTool(MapTool):
 
         position = event.position().toPoint()
 
-        self.measurement_coordinator.handle_press(position, event.modifiers())
+        self.measurement_coordinator.handle_press(position)
 
         if self.measurement_coordinator.is_point_dragging:
             self._point_drag.press(Qt.LeftButton, position)
@@ -67,7 +67,7 @@ class MeasureTool(MapTool):
 
         if self._point_drag.is_pressed:
             if self._point_drag.move(position) is not None:
-                self.measurement_coordinator.handle_move(position, event.modifiers())
+                self.measurement_coordinator.handle_move(position)
 
             return True
 
@@ -75,7 +75,7 @@ class MeasureTool(MapTool):
             return True
 
         # Hovering shows the preview line to the second point.
-        self.measurement_coordinator.handle_move(position, event.modifiers())
+        self.measurement_coordinator.handle_move(position)
 
         return True
 
@@ -88,15 +88,14 @@ class MeasureTool(MapTool):
         if self._point_drag.is_pressed:
             self._point_drag.reset()
 
-            self.measurement_coordinator.handle_release(position, event.modifiers())
+            self.measurement_coordinator.handle_release(position)
 
             return True
 
-        # Releasing after panning the map is not a measurement click.
-        if not self._end_pan():
-            self.measurement_coordinator.handle_release(position, event.modifiers())
+        return super().mouse_release(event)
 
-        return True
+    def click(self, event: QMouseEvent):
+        self.measurement_coordinator.handle_release(event.position().toPoint())
 
     def cancel(self) -> bool:
         self._point_drag.reset()
@@ -118,7 +117,7 @@ class MeasureTool(MapTool):
         if self._point_drag.is_dragging:
             return Qt.SizeAllCursor
 
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
+        return super().cursor_at(view_position)
 
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
         return Qt.CrossCursor

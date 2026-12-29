@@ -3,7 +3,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QDockWidget,
-    QDoubleSpinBox,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -25,6 +24,7 @@ from autodrive_editor.network_check.checks import (
     CheckResults,
     problem_node_ids,
 )
+from autodrive_editor.ui.controls.inputs import number_box
 
 
 class CheckDock(QDockWidget):
@@ -78,19 +78,21 @@ class CheckDock(QDockWidget):
             check_box.setChecked(True)
             check_box.toggled.connect(lambda _: self.checks_changed.emit(self.enabled_checks))
 
-        self.overlap_box = QDoubleSpinBox(self)
-        self.overlap_box.setRange(0.01, 10.0)
-        self.overlap_box.setSingleStep(0.05)
-        self.overlap_box.setSuffix(" m")
-        self.overlap_box.setValue(overlap_tolerance)
-        self.overlap_box.setToolTip(tr("Nodes closer to each other than this count as overlapping"))
-
-        self.height_box = QDoubleSpinBox(self)
-        self.height_box.setDecimals(1)
-        self.height_box.setRange(0.1, 100.0)
-        self.height_box.setSuffix(" m")
-        self.height_box.setValue(max_height_difference)
-        self.height_box.setToolTip(tr("Nodes further above or below the terrain are reported"))
+        self.overlap_box = number_box(
+            overlap_tolerance,
+            0.01,
+            10.0,
+            tr("Nodes closer to each other than this count as overlapping"),
+            decimals=2,
+            step=0.05,
+        )
+        self.height_box = number_box(
+            max_height_difference,
+            0.1,
+            100.0,
+            tr("Nodes further above or below the terrain are reported"),
+            step=1.0,
+        )
 
         for box in (self.overlap_box, self.height_box):
             box.valueChanged.connect(

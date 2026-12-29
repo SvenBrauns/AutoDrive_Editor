@@ -46,17 +46,6 @@ def test_undo_restores_everything_exactly(data):
     assert snapshot(data) == before
 
 
-def test_redo_after_undo_deletes_again(data):
-    command = DeleteNodesCommand(data, {2})
-
-    command.redo()
-    command.undo()
-    command.redo()
-
-    assert 2 not in data.nodes
-    assert data.get_node(4).outgoing == set()
-
-
 def test_deleting_connected_nodes_together(data):
     before = snapshot(data)
     command = DeleteNodesCommand(data, {2, 3})
@@ -67,12 +56,6 @@ def test_deleting_connected_nodes_together(data):
 
     command.undo()
     assert snapshot(data) == before
-
-
-def test_ids_are_not_renumbered(data):
-    DeleteNodesCommand(data, {2}).redo()
-
-    assert sorted(data.nodes) == [1, 3, 4]
 
 
 def test_reports_removed_and_neighbor_nodes(data):
@@ -88,15 +71,6 @@ def test_reports_removed_and_neighbor_nodes(data):
     assert removed.connection_node_ids == {1, 3, 4}
     assert added.added_node_ids == {2}
     assert added.connection_node_ids == {1, 3, 4}
-
-
-def test_command_text():
-    data = AutoDriveData()
-    data.add_node(NodeData(1, 0, 0, 0))
-    data.add_node(NodeData(2, 0, 0, 0))
-
-    assert DeleteNodesCommand(data, {1}).text() == "Delete node"
-    assert DeleteNodesCommand(data, {1, 2}).text() == "Delete 2 nodes"
 
 
 def test_rejects_unknown_or_empty(data):

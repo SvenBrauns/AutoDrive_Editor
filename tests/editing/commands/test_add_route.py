@@ -6,11 +6,13 @@ from autodrive_editor.model.connections import (
     CONNECTION_STATES,
     ConnectionType,
     get_connection_type,
+    read_connection_state,
     write_connection_state,
 )
 
 REGULAR = CONNECTION_STATES[ConnectionType.REGULAR]
 DUAL = CONNECTION_STATES[ConnectionType.DUAL]
+REVERSE = CONNECTION_STATES[ConnectionType.REVERSE]
 
 
 @pytest.fixture
@@ -40,6 +42,17 @@ def test_adds_nodes_and_sets_each_connection_and_undoes_it(data):
     assert 3 not in data.nodes
     assert data.nodes[1].outgoing == {2} and data.nodes[2].incoming == {1}
     assert data.nodes[2].outgoing == set() and data.nodes[1].incoming == set()
+
+
+def test_undo_restores_the_type_of_an_existing_connection(data):
+    write_connection_state(data, 1, 2, REVERSE)
+    command = AddRouteCommand("x", data, [], [(1, 2, DUAL)])
+
+    command.redo()
+    assert read_connection_state(data, 1, 2) == DUAL
+
+    command.undo()
+    assert read_connection_state(data, 1, 2) == REVERSE
 
 
 def test_rejects_unknown_nodes_and_used_ids(data):

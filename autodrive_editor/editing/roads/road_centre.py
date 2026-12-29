@@ -7,11 +7,11 @@ from itertools import groupby
 
 from autodrive_editor.editing.roads.road_graph import (
     JUNCTION_RADIUS,
-    SAME_LEVEL,
     Grid,
     OppositeLanes,
     Point3,
     RoadGraph,
+    close_by,
     flat_distance,
     length,
     lerp,
@@ -50,7 +50,7 @@ def road_pieces(graph: RoadGraph) -> list[RoadPiece]:
         found = [
             (flat_distance(p, q), j)
             for q, j in junction_points.near(p[0], p[2])
-            if flat_distance(p, q) <= JUNCTION_RADIUS and abs(p[1] - q[1]) <= SAME_LEVEL
+            if close_by(p, q, JUNCTION_RADIUS)
         ]
         return min(found)[1] if found else None
 

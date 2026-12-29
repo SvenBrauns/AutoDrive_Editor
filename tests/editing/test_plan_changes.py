@@ -28,7 +28,7 @@ def history(data):
 
 
 def test_moved_node_is_changed(history, data):
-    history.push(MoveNodesCommand(data, {1: (0, 0, 0)}, {1: (5, 0, 0)}))
+    history.push(MoveNodesCommand(data, {1: (5, 0, 0)}))
 
     assert history.changes.changed_node_ids == {1}
 
@@ -41,8 +41,8 @@ def test_undone_edit_is_no_longer_changed(history, data):
 
 
 def test_edit_moved_back_by_hand_is_no_longer_changed(history, data):
-    history.push(MoveNodesCommand(data, {1: (0, 0, 0)}, {1: (5, 0, 0)}))
-    history.push(MoveNodesCommand(data, {1: (5, 0, 0)}, {1: (0, 0, 0)}))
+    history.push(MoveNodesCommand(data, {1: (5, 0, 0)}))
+    history.push(MoveNodesCommand(data, {1: (0, 0, 0)}))
 
     assert history.changes.changed_node_ids == set()
 

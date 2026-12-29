@@ -16,42 +16,34 @@ from dataclasses import dataclass, field
 from enum import Enum
 from itertools import pairwise
 
-from autodrive_editor.editing.commands.add_route import AddRouteCommand
-from autodrive_editor.editing.junctions.junction import (
-    MIN_RADIUS,
-    NODE_TURN,
-    RADIUS_STEP,
+from autodrive_editor.editing.commands.add_route import AddRouteCommand, NewNodes
+from autodrive_editor.editing.geometry import Point, crossings, heading_to, lerp, walked_lengths
+from autodrive_editor.editing.junctions.junction import NODE_TURN, lane_across, stem_ids_to_tip
+from autodrive_editor.editing.junctions.junction_curves import (
     SAMPLE,
     SNAP,
+    BlockedCheck,
     Curve,
-    CurveKind,
     RoadEnd,
-    RoadLane,
-    _across_gap,
-    _BlockedCheck,
-    _compass,
-    _heading,
-    _missing_across_text,
-    _stem_ids,
-    _straight,
-    _turns_little,
+    RouteSearch,
+    compass,
     kinked,
     lane_poses,
+    tighter_radii,
 )
+from autodrive_editor.editing.junctions.road_lanes import CurveKind, RoadLane
 from autodrive_editor.editing.path_shapes import spaced_points
-from autodrive_editor.editing.routes.dubins import Pose, shortest_path
-from autodrive_editor.editing.routes.route_finder import CURVE_RADIUS, Route, RouteRequest, Vehicle
+from autodrive_editor.editing.routes.dubins import Pose, gentle_path
+from autodrive_editor.editing.routes.route_finder import CURVE_RADIUS, Vehicle
 from autodrive_editor.file_io.navigation_costmap import NavigationCostmap
 from autodrive_editor.i18n import tr
-from autodrive_editor.model.autodrive_data import AutoDriveData, NodeData
+from autodrive_editor.model.autodrive_data import AutoDriveData
 from autodrive_editor.model.connections import (
     CONNECTION_STATES,
     NO_CONNECTION,
     ConnectionType,
     read_connection_state,
 )
-
-Point = tuple[float, float]
 
 # From the outer lane to the box edge, in metres; also the radius of the right turns.
 BOX_MARGIN = 7.0
@@ -113,7 +105,7 @@ def plan_box(
     vehicle: Vehicle | None = None,
     marker_ids: frozenset[int] = frozenset(),
     across: list[tuple[CurveKind, RoadLane]] = (),
-    find_route: Callable[[RouteRequest], Route | None] | None = None,
+    find_route: RouteSearch | None = None,
     radius: float = CURVE_RADIUS,
 ) -> BoxPlan | None:
     """The box where a stem of two lanes `gap` apart leaves `foot` along the heading. None
@@ -162,7 +154,7 @@ def plan_box(
         road.append(box_lane)
 
     reach = max((math.dist(junction[:2], lane.points[0]) for _, lane in across), default=0.0)
-    checker = _BlockedCheck(costmap, junction, BOX_MARGIN, vehicle, reach)
+    checker = BlockedCheck(costmap, junction, BOX_MARGIN, vehicle, reach)
     centre = tuple(sum(point[i] for point in crossings.values()) / 4 for i in (0, 1))
     plan = BoxPlan(junction, centre, list(crossings.values()), road, [], [], [], [])
     in_lane = [crossings[far, 0], crossings[near, 0], near_edges[0]]
@@ -171,12 +163,10 @@ def plan_box(
 
     for kind, lane in across:
         index = 0 if kind == CurveKind.IN else 1
-        curve = _straight(lane, kind, (*far_edges[index], heading), radius, checker, find_route)
+        pose = (*far_edges[index], heading)
+        curve = lane_across(plan, lane, kind, pose, junction, radius, checker, find_route)
 
-        if curve is None:
-            plan.missing.append(_missing_across_text(lane, kind, junction))
-            plan.gaps.append(_across_gap(lane, kind, (*far_edges[index], heading)))
-        else:
+        if curve is not None:
             far_arm[kind] = curve
 
     if CurveKind.IN in far_arm:
@@ -203,7 +193,7 @@ def plan_box(
 
     for kind, box_lane, start, goal in turns:
         name = tr("right turn from the {source} to the {target}").format(
-            source=_compass(start[2] + math.pi), target=_compass(goal[2])
+            source=compass(start[2] + math.pi), target=compass(goal[2])
         )
         curve = _right_turn(kind, box_lane, start, goal)
 
@@ -235,17 +225,9 @@ def box_command(
     crossings, the stem lanes from the near edge along the `stem` poses (see stem_poses), to
     the node `tip_id` if given."""
 
-    next_id = max(autodrive_data.nodes, default=0) + 1
-    new_nodes: list[NodeData] = []
+    new_nodes = NewNodes(autodrive_data, height_for_new_node)
+    new_node = new_nodes.add
     ids: dict[Point, int] = {}
-
-    def new_node(point: Point) -> int:
-        nonlocal next_id
-        y = height_for_new_node(autodrive_data, *point)
-        new_nodes.append(NodeData(next_id, point[0], y, point[1]))
-        next_id += 1
-
-        return next_id - 1
 
     def node(point: Point, node_id: int | None = None) -> int:
         if point not in ids:
@@ -269,7 +251,7 @@ def box_command(
             connections += [(source, target, state) for source, target in pairwise(chain)]
 
         near_edge = points[-1] if index == 0 else points[0]
-        stem_ids = _stem_ids(stem, index, gap, node(near_edge), tip_id, new_node)
+        stem_ids = stem_ids_to_tip(stem, index, gap, node(near_edge), tip_id, new_node)
 
         if index == 1:
             stem_ids.reverse()
@@ -287,7 +269,7 @@ def box_command(
         chain = [first_id, *(new_node(point) for point in spaced[1:-1]), last_id]
         connections += [(a, b, regular) for a, b in pairwise(chain)]
 
-    return AddRouteCommand(tr("Junction"), autodrive_data, new_nodes, connections)
+    return AddRouteCommand(tr("Junction"), autodrive_data, new_nodes.nodes, connections)
 
 
 def _lane_connections(
@@ -298,7 +280,7 @@ def _lane_connections(
     out to the edge."""
 
     lane, along = box_lane.lane, box_lane.along
-    lengths = _lengths(lane)
+    lengths = walked_lengths(lane.points)
     end_ids = [node(end.point, end.node_id) for end in box_lane.ends]
     chain = sorted(
         [*zip(along, end_ids, strict=True)]
@@ -338,7 +320,7 @@ def _box_lane(
     it; None if the lane part is too short. A box edge within SNAP of a lane node is that node,
     a crossing within CROSSING_SNAP."""
 
-    lengths = _lengths(lane)
+    lengths = walked_lengths(lane.points)
     low, high = sorted((first, second))
     wanted = (low - BOX_MARGIN, low, high, high + BOX_MARGIN)
 
@@ -380,11 +362,11 @@ def _edge_pose(box_lane: BoxLane, end_index: int) -> Pose:
     """A box edge on the lane with the lane heading there."""
 
     lane, distance = box_lane.lane, box_lane.along[end_index]
-    lengths = _lengths(lane)
+    lengths = walked_lengths(lane.points)
     index = max(i for i in range(len(lengths) - 1) if lengths[i] <= distance)
     index = min(index, len(lane.points) - 2)
 
-    return (*box_lane.ends[end_index].point, _heading(lane.points[index], lane.points[index + 1]))
+    return (*box_lane.ends[end_index].point, heading_to(lane.points[index], lane.points[index + 1]))
 
 
 def _right_turn(kind: CurveKind, box_lane: BoxLane, start: Pose, goal: Pose) -> Curve | None:
@@ -396,19 +378,15 @@ def _right_turn(kind: CurveKind, box_lane: BoxLane, start: Pose, goal: Pose) -> 
     else:
         goal = (*goal[:2], kinked(kind, goal[:2], goal[2], start[:2]))
 
-    radius = BOX_MARGIN
+    for radius in tighter_radii(BOX_MARGIN):
+        path = gentle_path(start, goal, radius)
 
-    while radius >= MIN_RADIUS - 1e-9:
-        path = shortest_path(start, goal, radius)
-
-        if path is not None and _turns_little(path, start[2], goal[2], radius):
+        if path is not None:
             points = [pose[:2] for pose in path.sample(SAMPLE)]
             points[0], points[-1] = start[:2], goal[:2]
             end = box_lane.ends[0 if kind == CurveKind.IN else 3]
 
             return Curve(kind, box_lane.lane, end, tuple(points), radius)
-
-        radius -= RADIUS_STEP
 
     return None
 
@@ -417,24 +395,15 @@ def _crossing(lane: RoadLane, origin: Point, heading: float) -> tuple[float, flo
     """Where the line from `origin` along the heading crosses the lane: the distance along the
     line and along the lane. The crossing closest to the origin."""
 
-    dx, dz = math.cos(heading), math.sin(heading)
-    lengths = _lengths(lane)
-    best = None
+    found = crossings(origin, heading, lane.points)
 
-    for index, ((ax, az), (bx, bz)) in enumerate(pairwise(lane.points)):
-        ex, ez = bx - ax, bz - az
-        denominator = dx * ez - dz * ex
+    if not found:
+        return None
 
-        if abs(denominator) < 1e-9:
-            continue
+    lengths = walked_lengths(lane.points)
+    distance, index, share = min(found, key=lambda hit: abs(hit[0]))
 
-        t = ((ax - origin[0]) * ez - (az - origin[1]) * ex) / denominator
-        u = ((ax - origin[0]) * dz - (az - origin[1]) * dx) / denominator
-
-        if 0 <= u <= 1 and (best is None or abs(t) < abs(best[0])):
-            best = (t, lengths[index] + u * (lengths[index + 1] - lengths[index]))
-
-    return best
+    return distance, lengths[index] + share * (lengths[index + 1] - lengths[index])
 
 
 def _sampled(points) -> list[Point]:
@@ -442,18 +411,6 @@ def _sampled(points) -> list[Point]:
 
     for a, b in pairwise(points):
         count = max(1, math.ceil(math.dist(a, b) / SAMPLE))
-        result += [
-            (a[0] + (b[0] - a[0]) * step / count, a[1] + (b[1] - a[1]) * step / count)
-            for step in range(1, count + 1)
-        ]
+        result += [lerp(a, b, step / count) for step in range(1, count + 1)]
 
     return result
-
-
-def _lengths(lane: RoadLane) -> list[float]:
-    lengths = [0.0]
-
-    for a, b in pairwise(lane.points):
-        lengths.append(lengths[-1] + math.dist(a, b))
-
-    return lengths

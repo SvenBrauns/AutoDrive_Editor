@@ -153,9 +153,9 @@ class RoadNetworkOperation(EditOperation):
         return road is not None and self._create(lambda whole: road_part(whole, self.graph, road))
 
     def _create(self, select: Callable[[RoadNetwork], Part] | None) -> bool:
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked or self.graph is None:
+        if autodrive_data is None or self.graph is None:
             return False
 
         graph, settings = self.graph, self.settings

@@ -1,12 +1,11 @@
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPainterPath, QPen
-from PySide6.QtWidgets import QGraphicsPathItem
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QMouseEvent
 
 from autodrive_editor.editing.operations.parallel_lane import ParallelLaneOperation
 from autodrive_editor.i18n import tr
-from autodrive_editor.ui.tools.map_tool import is_alive_in_scene
+from autodrive_editor.ui.tools.preview_items import PreviewLine, path_through
 from autodrive_editor.ui.tools.select_tool import SelectTool
 
 
@@ -30,9 +29,8 @@ class ParallelLaneTool(SelectTool):
         self.operation = operation
         self._color_provider = color_provider
         self._node_diameter = node_diameter
-        self._z_value = z_value
         self._active = False
-        self._item: QGraphicsPathItem | None = None
+        self.preview = PreviewLine(view, z_value)
 
         operation.preview_changed.connect(self._update_preview)
 
@@ -53,21 +51,15 @@ class ParallelLaneTool(SelectTool):
         return True
 
     def mouse_release(self, event: QMouseEvent) -> bool:
-        if event.button() == Qt.RightButton:
-            area_dragged = self._area_selection.drag_active
-            super().mouse_release(event)
+        area_dragged = self._area.drag_active
+        handled = super().mouse_release(event)
 
-            if not area_dragged:
-                self.selection_coordinator.node_selection.clear()
+        if event.button() == Qt.RightButton and not area_dragged:
+            self.selection_coordinator.node_selection.clear()
 
-            return True
+        return handled
 
-        if event.button() != Qt.LeftButton:
-            return False
-
-        if self._end_pan():
-            return True
-
+    def click(self, event: QMouseEvent):
         position = event.position().toPoint()
 
         if event.modifiers() & Qt.ControlModifier:
@@ -75,8 +67,6 @@ class ParallelLaneTool(SelectTool):
         else:
             self.operation.pointer_moved(position)
             self.operation.apply()
-
-        return True
 
     def confirm(self) -> bool:
         return self.operation.apply()
@@ -87,42 +77,14 @@ class ParallelLaneTool(SelectTool):
             "A click or Enter creates the lane"
         )
 
-    def cursor_at(self, view_position: QPoint) -> Qt.CursorShape:
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
-
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
         return Qt.CrossCursor
 
-    @property
-    def preview_path(self) -> QPainterPath | None:
-        """The dashed preview in scene coordinates, if it is shown."""
-
-        item = self._item if is_alive_in_scene(self._item, self.view.scene()) else None
-
-        return item.path() if item is not None and item.isVisible() else None
-
     def _update_preview(self):
-        if not is_alive_in_scene(self._item, self.view.scene()):
-            self._item = QGraphicsPathItem()
-            self._item.setZValue(self._z_value)
-            self._item.setAcceptedMouseButtons(Qt.NoButton)
-            self.view.scene().addItem(self._item)
-
         lanes = self.operation.preview_lanes() if self._active else []
-        path = QPainterPath()
-        radius = self._node_diameter / 2
 
-        for lane in lanes:
-            path.moveTo(QPointF(*lane[0]))
-
-            for point in lane[1:]:
-                path.lineTo(QPointF(*point))
-
-            for x, z in lane:
-                path.addEllipse(QPointF(x, z), radius, radius)
-
-        pen = QPen(QColor(*self._color_provider()), 2.0, Qt.DashLine)
-        pen.setCosmetic(True)
-        self._item.setPen(pen)
-        self._item.setPath(path)
-        self._item.setVisible(bool(lanes))
+        if lanes:
+            path = path_through(lanes, dot_radius=self._node_diameter / 2)
+            self.preview.show(path, self._color_provider())
+        else:
+            self.preview.hide()

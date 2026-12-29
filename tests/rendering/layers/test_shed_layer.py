@@ -93,13 +93,10 @@ def test_only_types_of_the_sheds_group_are_sheds(renderer):
     renderer.set_buildings(buildings(BuildingGroup.STATIONS))
 
     assert renderer.shed_layer.polygons == []
-    assert renderer.group_of("shed.xml") == BuildingGroup.STATIONS
 
     renderer.set_building_types({"shed.xml": BuildingGroup.SHEDS}, set())
 
     assert renderer.get_shed_at(510, 505) == AREA
-    assert renderer.group_of("shed.xml") == BuildingGroup.SHEDS
-    assert renderer.group_of("unknown.xml") == BuildingGroup.OTHER
 
 
 SILO = IndoorArea("silo.xml", "s", ((600, 500), (620, 500), (620, 530), (600, 530)), 80.0)

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from autodrive_editor.i18n import tr
+from autodrive_editor.ui.controls.inputs import ok_cancel_buttons
 
 
 class ChoiceTable(QTreeWidget):
@@ -96,12 +97,8 @@ class ListChoiceDialog(QDialog):
         self.table = ChoiceTable(columns, rows, sort_column, newest_first, self)
         self.table.itemDoubleClicked.connect(lambda item, column: self.accept())
 
-        self.buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
-        )
+        self.buttons = ok_cancel_buttons(self)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(ok_text or tr("Open"))
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
 
         self.table.itemSelectionChanged.connect(self._update_ok_button)
         self._update_ok_button()

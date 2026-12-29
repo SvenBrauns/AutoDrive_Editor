@@ -4,7 +4,6 @@ from game_folder_helpers import make_game_folder
 
 from autodrive_editor.settings.app_settings import AppSettings
 from autodrive_editor.ui.dialogs.first_start_dialog import FirstStartDialog
-from autodrive_editor.ui.dialogs.folder_settings_widget import FolderSettingsWidget
 
 pytestmark = pytest.mark.usefixtures("isolated_user_data")
 
@@ -16,15 +15,15 @@ def test_dialog_shows_detected_folders(qapp, tmp_path):
 
     dialog = FirstStartDialog(settings)
 
-    assert dialog.folders.status_label.text() == FolderSettingsWidget.VALID_TEXT
-    assert dialog.folders.install_status_label.text() == FolderSettingsWidget.INSTALL_VALID_TEXT
+    assert dialog.folders.game.status_label.text().startswith("✔")
+    assert dialog.folders.installation.status_label.text().startswith("✔")
 
 
 def test_finish_stores_folders(qapp, tmp_path):
     folder = make_game_folder(tmp_path / "fs25")
     dialog = FirstStartDialog(AppSettings())
 
-    dialog.folders.game_folder_input.setText(str(folder))
+    dialog.folders.game.path_input.setText(str(folder))
     dialog.accept()
 
     assert AppSettings().game_folder.path == folder
@@ -33,7 +32,7 @@ def test_finish_stores_folders(qapp, tmp_path):
 def test_skip_stores_nothing(qapp, tmp_path):
     dialog = FirstStartDialog(AppSettings())
 
-    dialog.folders.game_folder_input.setText(str(tmp_path))
+    dialog.folders.game.path_input.setText(str(tmp_path))
     dialog.reject()
 
     assert AppSettings().game_folder is None

@@ -17,14 +17,6 @@ class MeasurementPoint:
     def is_free_point(self) -> bool:
         return self.node_id is None
 
-    @property
-    def x(self) -> float:
-        return self.position.x()
-
-    @property
-    def z(self) -> float:
-        return self.position.y()
-
     def set_position(self, position: QPointF):
         if not self.is_free_point:
             raise ValueError("A measuring point bound to a node cannot be moved freely.")

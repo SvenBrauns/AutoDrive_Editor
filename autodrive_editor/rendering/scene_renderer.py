@@ -4,6 +4,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QPainterPath, QPolygonF
 from PySide6.QtWidgets import QGraphicsScene
 
+from autodrive_editor.editing.geometry import distance_to_segment
 from autodrive_editor.editing.stations.station_layout import building_stops_at, default_heading
 from autodrive_editor.file_io.navigation_costmap import NavigationCostmap
 from autodrive_editor.file_io.savegame_buildings import BuildingGroup, SavegameBuildings
@@ -15,8 +16,8 @@ from autodrive_editor.rendering.connections.connection_data import ConnectionDat
 from autodrive_editor.rendering.display_style import DisplayStyle
 from autodrive_editor.rendering.layers.connection_layer import ConnectionLayerItem
 from autodrive_editor.rendering.layers.drivability_layer import DrivabilityLayerItem
+from autodrive_editor.rendering.layers.highlight_layers import NeighborLayerItem, PlanLayerItem
 from autodrive_editor.rendering.layers.marker_layer import MarkerLayerItem
-from autodrive_editor.rendering.layers.neighbor_layer import NeighborLayerItem
 from autodrive_editor.rendering.layers.network_tiles import NetworkTiles
 from autodrive_editor.rendering.layers.node_label_layer import NodeLabelLayerItem
 from autodrive_editor.rendering.layers.node_layer import (
@@ -24,7 +25,6 @@ from autodrive_editor.rendering.layers.node_layer import (
     node_diameter_px,
     node_opacity,
 )
-from autodrive_editor.rendering.layers.plan_layer import PlanLayerItem
 from autodrive_editor.rendering.layers.selection_layer import (
     SelectionLayerItem,
     selected_node_diameter_px,
@@ -39,6 +39,22 @@ from autodrive_editor.rendering.visibility import Visibility
 
 # Nodes can be clicked within this distance on screen, even when drawn smaller.
 NODE_HIT_MIN_PX = 4.0
+
+# The attributes of SceneRenderer that hold the layers; None while no data is shown.
+LAYERS = (
+    "drivability_layer",
+    "shed_layer",
+    "silo_layer",
+    "station_layer",
+    "traffic_lane_layer",
+    "connection_layer",
+    "plan_layer",
+    "node_layer",
+    "node_label_layer",
+    "marker_layer",
+    "selection_layer",
+    "neighbor_layer",
+)
 
 
 class SceneRenderer:
@@ -88,39 +104,11 @@ class SceneRenderer:
         # Area of all nodes. It only grows while editing, which is enough for the layer bounds.
         self.network_bounds = QRectF()
 
-        self.connection_layer: ConnectionLayerItem | None = None
-        self.node_layer: NodeLayerItem | None = None
-        self.node_label_layer: NodeLabelLayerItem | None = None
-        self.marker_layer: MarkerLayerItem | None = None
-        self.selection_layer: SelectionLayerItem | None = None
-        self.neighbor_layer: NeighborLayerItem | None = None
-        self.plan_layer: PlanLayerItem | None = None
-        self.shed_layer: ShedLayerItem | None = None
-        self.silo_layer: ShedLayerItem | None = None
-        self.station_layer: StationLayerItem | None = None
-        self.traffic_lane_layer: TrafficLaneLayerItem | None = None
-        self.drivability_layer: DrivabilityLayerItem | None = None
+        vars(self).update(dict.fromkeys(LAYERS))
 
     @property
     def layers(self) -> list:
-        return [
-            layer
-            for layer in (
-                self.drivability_layer,
-                self.shed_layer,
-                self.silo_layer,
-                self.station_layer,
-                self.traffic_lane_layer,
-                self.connection_layer,
-                self.plan_layer,
-                self.node_layer,
-                self.node_label_layer,
-                self.marker_layer,
-                self.selection_layer,
-                self.neighbor_layer,
-            )
-            if layer is not None
-        ]
+        return [layer for name in LAYERS if (layer := getattr(self, name)) is not None]
 
     def render(self, autodrive_data: AutoDriveData):
         self.reset()
@@ -166,18 +154,7 @@ class SceneRenderer:
             if layer.scene() is self.scene:
                 self.scene.removeItem(layer)
 
-        self.connection_layer = None
-        self.node_layer = None
-        self.node_label_layer = None
-        self.marker_layer = None
-        self.selection_layer = None
-        self.neighbor_layer = None
-        self.plan_layer = None
-        self.shed_layer = None
-        self.silo_layer = None
-        self.station_layer = None
-        self.traffic_lane_layer = None
-        self.drivability_layer = None
+        vars(self).update(dict.fromkeys(LAYERS))
 
         self.parking_markers = []
         self.buildings = SavegameBuildings()
@@ -192,12 +169,6 @@ class SceneRenderer:
         self.hovered_node_id = None
         self.autodrive_data = None
         self.network_bounds = QRectF()
-
-    def update_node_positions(self, node_ids):
-        """Moves the drawn nodes, markers, selection and connections to the nodes' current
-        positions."""
-
-        self.apply_changes(moved_node_ids=node_ids)
 
     def apply_changes(
         self,
@@ -267,14 +238,14 @@ class SceneRenderer:
         self._refresh_selection()
 
     def _refresh_selection(self):
-        if self.selection_layer is None or self.autodrive_data is None:
-            return
+        self._highlight(self.selection_layer, self.selected_node_ids)
 
-        nodes = self.autodrive_data.nodes
+    def _highlight(self, layer, node_ids):
+        """Shows the nodes that still exist on the layer."""
 
-        self.selection_layer.set_nodes(
-            nodes[node_id] for node_id in self.selected_node_ids if node_id in nodes
-        )
+        if layer is not None:
+            nodes = self.autodrive_data.nodes
+            layer.set_nodes(nodes[node_id] for node_id in node_ids if node_id in nodes)
 
     def set_hovered_node_id(self, node_id: int | None):
         if node_id != self.hovered_node_id:
@@ -282,12 +253,10 @@ class SceneRenderer:
             self._refresh_neighbors()
 
     def _refresh_neighbors(self):
-        if self.neighbor_layer is None or self.autodrive_data is None:
+        if self.autodrive_data is None:
             return
 
-        nodes = self.autodrive_data.nodes
-
-        if self.hovered_node_id not in nodes:
+        if self.hovered_node_id not in self.autodrive_data.nodes:
             self.hovered_node_id = None
 
         neighbor_ids = (
@@ -295,9 +264,7 @@ class SceneRenderer:
             if self.hovered_node_id is not None
             else ()
         )
-        self.neighbor_layer.set_nodes(
-            nodes[node_id] for node_id in neighbor_ids if node_id in nodes
-        )
+        self._highlight(self.neighbor_layer, neighbor_ids)
 
     def set_plan_node_ids(self, node_ids):
         self.plan_node_ids = set(node_ids)
@@ -305,14 +272,7 @@ class SceneRenderer:
         self._refresh_plan()
 
     def _refresh_plan(self):
-        if self.plan_layer is None or self.autodrive_data is None:
-            return
-
-        nodes = self.autodrive_data.nodes
-
-        self.plan_layer.set_nodes(
-            nodes[node_id] for node_id in self.plan_node_ids if node_id in nodes
-        )
+        self._highlight(self.plan_layer, self.plan_node_ids)
 
     def get_nodes_in_selection_path(self, selection_path: QPainterPath) -> list[NodeData]:
         """Nodes inside the path. None while nodes are hidden and hidden items are not
@@ -431,13 +391,10 @@ class SceneRenderer:
             if not self.visibility.connection_selectable(connection.connection_type):
                 continue
 
-            distance = _distance_to_segment(
-                x,
-                z,
-                connection.source_x,
-                connection.source_z,
-                connection.target_x,
-                connection.target_z,
+            distance = distance_to_segment(
+                (x, z),
+                (connection.source_x, connection.source_z),
+                (connection.target_x, connection.target_z),
             )
 
             if distance <= closest_distance:
@@ -473,12 +430,9 @@ class SceneRenderer:
         if self.marker_layer is not None:
             self.marker_layer.set_parking_markers(self.parking_markers)
 
-    def group_of(self, building_file: str) -> BuildingGroup:
+    def _groups(self) -> dict[str, BuildingGroup]:
         """The group the user chose for a building type, else the one its definition gives."""
 
-        return self._groups().get(building_file, BuildingGroup.OTHER)
-
-    def _groups(self) -> dict[str, BuildingGroup]:
         defaults = {item.building_file: item.group for item in self.buildings.types}
 
         return defaults | self.building_groups
@@ -549,9 +503,6 @@ class SceneRenderer:
             self.station_layer.set_stops(self.shown_stops, self.stop_headings)
 
     def set_display_style(self, display_style: DisplayStyle):
-        if not isinstance(display_style, DisplayStyle):
-            raise TypeError("Invalid display style.")
-
         self.display_style = display_style
 
         for layer in self.layers:
@@ -586,15 +537,3 @@ def _get_bounds(nodes) -> QRectF:
 
     # At least 1 m wide and high: rectangles without area are ignored when united.
     return QRectF(min(xs), min(zs), max(max(xs) - min(xs), 1.0), max(max(zs) - min(zs), 1.0))
-
-
-def _distance_to_segment(x, z, x1, z1, x2, z2) -> float:
-    dx, dz = x2 - x1, z2 - z1
-    length_squared = dx * dx + dz * dz
-
-    if length_squared == 0:
-        return math.hypot(x - x1, z - z1)
-
-    t = max(0.0, min(1.0, ((x - x1) * dx + (z - z1) * dz) / length_squared))
-
-    return math.hypot(x - (x1 + t * dx), z - (z1 + t * dz))

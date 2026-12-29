@@ -1,7 +1,7 @@
 from PySide6.QtCore import QPoint
 
 from autodrive_editor.editing.commands.set_node_flags import SetNodeFlagsCommand
-from autodrive_editor.editing.edit_context import EditContext, EditOperation
+from autodrive_editor.editing.edit_context import EditOperation
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.autodrive_data import REGULAR_FLAG, SUBPRIO_FLAG
 
@@ -9,23 +9,17 @@ from autodrive_editor.model.autodrive_data import REGULAR_FLAG, SUBPRIO_FLAG
 class NodeTypeOperation(EditOperation):
     """Switches nodes between regular and subprio."""
 
-    def __init__(self, context: EditContext, parent=None):
-        super().__init__(context, parent)
-
     def toggle_at(self, view_position: QPoint) -> bool:
         """Switches the node at the view position to the other type.
         If it is selected, the whole selection gets the opposite of
         the clicked node's type. Returns False if nothing changed."""
 
-        autodrive_data = self.autodrive_data_provider()
+        target = self.editable_node_at(view_position)
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if target is None:
             return False
 
-        clicked_node = self.selection_coordinator.get_node_at(view_position)
-
-        if clicked_node is None:
-            return False
+        autodrive_data, clicked_node = target
 
         # Nodes with flags other than regular/subprio keep their value.
         if not clicked_node.has_known_flag:

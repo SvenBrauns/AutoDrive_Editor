@@ -100,9 +100,9 @@ class ParallelLaneOperation(EditOperation):
     def apply(self) -> bool:
         """Creates the lanes as one undo step. Returns True if they were created."""
 
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked:
+        if autodrive_data is None:
             return False
 
         try:
@@ -115,7 +115,7 @@ class ParallelLaneOperation(EditOperation):
             self.status_changed.emit(tr("Select the nodes of one or more roads first"))
             return False
 
-        next_id = max(autodrive_data.nodes, default=0) + 1
+        next_id = autodrive_data.next_node_id
         new_nodes, connections = [], []
 
         for chain, lane in lanes:

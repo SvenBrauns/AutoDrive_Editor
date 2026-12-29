@@ -37,7 +37,7 @@ from autodrive_editor.settings.recent_items import (
     without_recent_item,
 )
 from autodrive_editor.ui.dialogs.list_choice_dialog import ListChoiceDialog
-from autodrive_editor.ui.dialogs.messages import APP_TITLE, inform
+from autodrive_editor.ui.dialogs.messages import APP_TITLE, confirm, inform
 from autodrive_editor.ui.dialogs.open_dialog import OpenDialog
 from autodrive_editor.ui.panels.open_screen import OpenLists, OpenScreen, settings_link
 
@@ -316,7 +316,7 @@ class FileController(QObject):
         if not self.confirm_save():
             return False
 
-        vehicles = self.project_coordinator.vehicles_losing_markers()
+        vehicles = self.project_coordinator.vehicle_markers.vehicles_losing_markers()
 
         if vehicles and not self._ask_save_vehicle_targets(vehicles):
             return False
@@ -375,15 +375,9 @@ class FileController(QObject):
             self._reload()
 
     def _confirm_reload(self, name: str) -> bool:
-        answer = QMessageBox.question(
-            self.window,
-            APP_TITLE,
-            tr("Reload “{name}” from disk? The unsaved changes are lost.", name=name),
-            QMessageBox.Yes | QMessageBox.Cancel,
-            QMessageBox.Cancel,
+        return confirm(
+            self.window, tr("Reload “{name}” from disk? The unsaved changes are lost.", name=name)
         )
-
-        return answer == QMessageBox.Yes
 
     def _reload(self):
         try:
@@ -537,15 +531,9 @@ class FileController(QObject):
         return any(entry.name == name for entry in read_routes_index(routes_xml_path))
 
     def _confirm_replace_route(self, name: str) -> bool:
-        answer = QMessageBox.question(
-            self.window,
-            APP_TITLE,
-            tr("Replace route “{name}”? It gets a new revision.", name=name),
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No,
+        return confirm(
+            self.window, tr("Replace route “{name}”? It gets a new revision.", name=name)
         )
-
-        return answer == QMessageBox.Yes
 
     def _after_save(self):
         self.edit_history.mark_clean()
@@ -563,11 +551,13 @@ class FileController(QObject):
             + "\n\n"
             + tr("Save anyway?")
         )
-        answer = QMessageBox.question(
-            self.window, APP_TITLE, text, QMessageBox.Save | QMessageBox.Cancel, QMessageBox.Cancel
+        return confirm(
+            self.window,
+            text,
+            yes=QMessageBox.Save,
+            no=QMessageBox.Cancel,
+            default=QMessageBox.Cancel,
         )
-
-        return answer == QMessageBox.Save
 
     def _ask_route_name(self, default_name: str) -> str | None:
         name, accepted = QInputDialog.getText(
@@ -609,7 +599,7 @@ class FileController(QObject):
         if info is None:
             return
 
-        if not Path(info.source_path).is_file():
+        if not info.can_be_restored:
             self._inform(
                 tr(
                     "There is an autosave of “{name}”, but the original file is missing:\n"
@@ -637,20 +627,16 @@ class FileController(QObject):
         self.config_opened.emit()
 
     def _ask_restore_autosave(self, info) -> bool:
-        answer = QMessageBox.question(
+        return confirm(
             self.window,
-            APP_TITLE,
             tr(
                 "The editor was closed with unsaved changes to “{name}”. "
                 "Restore the autosave from {time}?",
                 name=info.display_name,
                 time=info.saved_at,
             ),
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.Yes,
+            default=QMessageBox.Yes,
         )
-
-        return answer == QMessageBox.Yes
 
     def apply_autosave_interval(self):
         minutes = self.settings.autosave_minutes

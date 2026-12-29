@@ -1,13 +1,13 @@
 from collections.abc import Callable
 
-from PySide6.QtCore import QLineF, QPoint, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPen
-from PySide6.QtWidgets import QGraphicsLineItem
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QMouseEvent
 
 from autodrive_editor.editing.operations.connect_nodes import ConnectNodesOperation
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.connections import ConnectionType
-from autodrive_editor.ui.tools.map_tool import MapTool, is_alive_in_scene
+from autodrive_editor.ui.tools.map_tool import MapTool
+from autodrive_editor.ui.tools.preview_items import PreviewLine, path_through
 
 
 class ConnectNodesTool(MapTool):
@@ -31,23 +31,13 @@ class ConnectNodesTool(MapTool):
 
         # Read on every update, so display option changes apply.
         self._color_provider = color_provider
-
-        self._preview_pen = QPen()
-
-        self._preview_pen.setCosmetic(True)
-
-        self._preview_pen.setWidthF(2.0)
-
-        self._preview_pen.setStyle(Qt.DashLine)
-
-        self._preview_z_value = z_value
-        self._preview_item: QGraphicsLineItem | None = None
+        self.preview = PreviewLine(view, z_value)
 
     def deactivate(self):
         super().deactivate()
 
         self.connect_nodes_operation.end_chain()
-        self._hide_preview()
+        self.preview.hide()
 
     def mouse_move(self, event: QMouseEvent) -> bool:
         if not self._continue_pan(event):
@@ -55,24 +45,14 @@ class ConnectNodesTool(MapTool):
 
         return True
 
-    def mouse_release(self, event: QMouseEvent) -> bool:
-        if event.button() != Qt.LeftButton:
-            return False
-
+    def click(self, event: QMouseEvent):
         position = event.position().toPoint()
-
-        # Only a click connects. Releasing after a pan does nothing.
-        if not self._end_pan():
-            self.connect_nodes_operation.click(position, self.connection_type)
-
+        self.connect_nodes_operation.click(position, self.connection_type)
         self._update_preview(position)
-
-        return True
 
     def cancel(self) -> bool:
         cancelled = self.connect_nodes_operation.end_chain()
-
-        self._hide_preview()
+        self.preview.hide()
 
         return cancelled
 
@@ -82,60 +62,17 @@ class ConnectNodesTool(MapTool):
             "connection. Esc or right-click finishes"
         )
 
-    def cursor_at(self, view_position: QPoint) -> Qt.CursorShape:
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
+        over_node = self.view.has_node_at(view_position)
 
-        if self.view.has_node_at(view_position):
-            return Qt.PointingHandCursor
-
-        return Qt.CrossCursor
-
-    @property
-    def preview_line(self) -> QLineF | None:
-        """The preview line in scene coordinates, if it is shown."""
-
-        item = self._valid_preview_item()
-
-        if item is None or not item.isVisible():
-            return None
-
-        return item.line()
+        return Qt.PointingHandCursor if over_node else Qt.CrossCursor
 
     def _update_preview(self, view_position: QPoint):
-        start_node = self.connect_nodes_operation.start_node
+        start = self.connect_nodes_operation.start_node
 
-        if start_node is None:
-            self._hide_preview()
+        if start is None:
+            self.preview.hide()
             return
 
-        item = self._valid_preview_item()
-
-        self._preview_pen.setColor(QColor(*self._color_provider()))
-
-        if item is None:
-            item = QGraphicsLineItem()
-            item.setZValue(self._preview_z_value)
-            item.setAcceptedMouseButtons(Qt.NoButton)
-            self.view.scene().addItem(item)
-            self._preview_item = item
-
-        mouse_scene_position = self.view.mapToScene(view_position)
-
-        item.setLine(start_node.x, start_node.z, mouse_scene_position.x(), mouse_scene_position.y())
-
-        item.setPen(self._preview_pen)
-
-        item.setVisible(True)
-
-    def _hide_preview(self):
-        item = self._valid_preview_item()
-
-        if item is not None:
-            item.setVisible(False)
-
-    def _valid_preview_item(self) -> QGraphicsLineItem | None:
-        if not is_alive_in_scene(self._preview_item, self.view.scene()):
-            self._preview_item = None
-
-        return self._preview_item
+        end = self.view.mapToScene(view_position).toTuple()
+        self.preview.show(path_through([[(start.x, start.z), end]]), self._color_provider())

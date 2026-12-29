@@ -18,7 +18,6 @@ numbers are the order of the fields in the group, as in the game.
 """
 
 import io
-import posixpath
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
@@ -90,17 +89,6 @@ def surface_group(layer_name: str) -> str:
     return min(found)[1] if found else "other"
 
 
-def resolve_i3d_path(archive: ModArchive, i3d_file: str, filename: str) -> str | None:
-    """A file named in an i3d, relative to the i3d or ("$data/...") to the game's data folder."""
-
-    if filename.startswith("$"):
-        return archive.resolve(filename)
-
-    return archive.resolve(
-        posixpath.normpath(posixpath.join(posixpath.dirname(i3d_file), filename))
-    )
-
-
 def read_map_scene(archive: ModArchive, i3d_file: str) -> MapScene:
     """The ground textures with their weight maps and the field outlines of a map.i3d."""
 
@@ -151,7 +139,7 @@ def read_map_scene(archive: ModArchive, i3d_file: str) -> MapScene:
     weight_maps = {
         name: path
         for name, file_id in layers.items()
-        if (path := resolve_i3d_path(archive, i3d_file, files.get(file_id, ""))) is not None
+        if (path := archive.resolve_from(i3d_file, files.get(file_id, ""))) is not None
     }
 
     return MapScene(weight_maps=weight_maps, fields=fields)

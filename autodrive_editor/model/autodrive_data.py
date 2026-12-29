@@ -34,6 +34,10 @@ class NodeData:
     outgoing: set[int] = field(default_factory=set)
 
     @property
+    def position(self) -> tuple[float, float, float]:
+        return self.x, self.y, self.z
+
+    @property
     def is_subprio(self) -> bool:
         return self.flag == SUBPRIO_FLAG
 
@@ -144,6 +148,15 @@ class AutoDriveData:
     def find_marker_group(self, name: str) -> MarkerGroup | None:
         return next((group for group in self.marker_groups if group.name == name), None)
 
+    def marker_names(self, except_node_id: int | None = None) -> set[tuple[str, str]]:
+        """(name, group) of the markers: names are unique within a group, not across groups."""
+
+        return {
+            (marker.name, marker.group)
+            for node_id, marker in self.markers.items()
+            if node_id != except_node_id
+        }
+
     def marker_group_names(self) -> list[str]:
         """All group names: the group list plus groups only named on
         markers, without duplicates."""
@@ -175,6 +188,10 @@ class AutoDriveData:
                 return position
 
         return None
+
+    @property
+    def next_node_id(self) -> int:
+        return max(self.nodes, default=0) + 1
 
     def get_node(self, node_id: int) -> NodeData | None:
         return self.nodes.get(node_id)

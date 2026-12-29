@@ -7,8 +7,7 @@ saving or discarding the edits, the next start offers to restore them.
 """
 
 import json
-import shutil
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -34,8 +33,13 @@ class AutosaveInfo:
     file_marker_count: int
 
     @property
-    def config_format(self) -> ConfigFormat:
-        return ConfigFormat(self.format)
+    def can_be_restored(self) -> bool:
+        """A savegame needs only its folder: saving creates a missing config."""
+
+        path = Path(self.source_path)
+        is_savegame = self.format == ConfigFormat.SAVEGAME.value
+
+        return path.is_file() or (is_savegame and path.parent.is_dir())
 
 
 class AutosaveStore:
@@ -45,12 +49,8 @@ class AutosaveStore:
         self.info_path = self.directory / "autosave.json"
 
     def write(self, data: AutoDriveData, source: ConfigSource, marker_numbers, file_marker_count):
-        """The loaded file is copied first, so settings in it (e.g. of a
-        savegame config) are kept in the copy."""
-
         self.directory.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source.path, self.xml_path)
-        save_config(data, replace(source, path=self.xml_path))
+        save_config(data, source, self.xml_path)
 
         info = AutosaveInfo(
             source_path=str(source.path),

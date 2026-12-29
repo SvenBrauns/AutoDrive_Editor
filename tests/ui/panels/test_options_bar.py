@@ -12,11 +12,10 @@ def test_shows_the_tool_name_and_its_options(qapp):
 
     bar.show_tool(InteractionMode.DRAW_ARC)
 
-    assert bar.name_label.text() == "Draw"
     assert bar.stack.currentWidget() is options
 
 
-def test_a_tool_without_options_shows_only_its_name(qapp):
+def test_a_tool_without_options_shows_its_name(qapp):
     bar = OptionsBar()
     bar.add_options([InteractionMode.DRAW_LINE], QWidget())
 
@@ -24,20 +23,6 @@ def test_a_tool_without_options_shows_only_its_name(qapp):
 
     assert bar.name_label.text() == "Move nodes"
     assert bar.stack.currentWidget() is bar.no_options
-
-
-def test_the_window_shows_the_active_tool_in_the_options_bar(window):
-    window.set_interaction_mode(InteractionMode.TOGGLE_NODE_TYPE)
-
-    assert window.options_bar.name_label.text() == "Toggle node type"
-    assert window.options_bar.isVisible()
-
-
-def test_no_tool_button_has_an_arrow_menu(window):
-    strip = window.actions.tool_strip
-    buttons = [strip.widgetForAction(a) for a in strip.actions() if not a.isSeparator()]
-
-    assert all(button.menu() is None for button in buttons)
 
 
 def test_variant_buttons_show_only_for_their_tool(qapp):
@@ -51,7 +36,6 @@ def test_variant_buttons_show_only_for_their_tool(qapp):
 
     bar.show_tool(InteractionMode.CREATE_SUBPRIO_NODES)
 
-    assert bar.name_label.text() == "Create"
     assert not variants.isHidden()
     assert [b.defaultAction() for b in variants.findChildren(QToolButton)] == list(actions.values())
 
@@ -65,11 +49,5 @@ def test_the_window_shows_the_variant_buttons_of_the_active_tool(window):
     variants = window.options_bar.variants[InteractionMode.MOVE_MARKER]
     buttons = variants.findChildren(QToolButton)
 
-    assert window.options_bar.name_label.text() == "Marker"
-    assert [b.defaultAction().text() for b in buttons] == [
-        "Marker – Add",
-        "Marker – Edit",
-        "Marker – Move",
-        "Marker – Delete",
-    ]
-    assert [b.isChecked() for b in buttons] == [False, False, True, False]
+    (checked,) = [button.defaultAction() for button in buttons if button.isChecked()]
+    assert checked is window.actions.tool_actions[InteractionMode.MOVE_MARKER]

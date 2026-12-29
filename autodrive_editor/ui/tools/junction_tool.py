@@ -1,16 +1,21 @@
-import math
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QPointF, Qt
-from PySide6.QtGui import QColor, QMouseEvent, QPainterPath, QPen
-from PySide6.QtWidgets import QGraphicsEllipseItem, QGraphicsItem, QGraphicsPathItem
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QColor, QMouseEvent, QPen
 
-from autodrive_editor.editing.junctions.junction import lane_poses
+from autodrive_editor.editing.junctions.junction_curves import (
+    lane_poses,
+)
 from autodrive_editor.editing.operations.junction import JunctionOperation
 from autodrive_editor.i18n import tr
 from autodrive_editor.rendering.connections.connection_data import ConnectionData
-from autodrive_editor.ui.tools.find_route_tool import BLOCKED_COLOR
-from autodrive_editor.ui.tools.map_tool import MapTool, is_alive_in_scene
+from autodrive_editor.ui.tools.map_tool import MapTool
+from autodrive_editor.ui.tools.preview_items import (
+    BLOCKED_COLOR,
+    PreviewHandles,
+    PreviewLine,
+    path_through,
+)
 
 
 class JunctionTool(MapTool):
@@ -19,9 +24,6 @@ class JunctionTool(MapTool):
     tip bends the stem when dragged and joins a node it is dropped on. Enter or a click away
     from the handle adds the junction to the plan, Esc cancels. Dragging elsewhere in step 1
     pans. After Undo back to step 1 the junction follows the mouse; a click fixes it."""
-
-    # Radius of the tip handle, in pixels.
-    HANDLE_RADIUS = 6
 
     def __init__(
         self,
@@ -40,13 +42,12 @@ class JunctionTool(MapTool):
         self._node_at = node_at
         self._color_provider = color_provider
         self._missing_costmap_message = missing_costmap_message
-        self._z_value = z_value
         self._dragging = False
         self._dragging_tip = False
-        self._item: QGraphicsPathItem | None = None
+        self.preview = PreviewLine(view, z_value)
         # Pieces that do not fit, dashed.
-        self._gap_item: QGraphicsPathItem | None = None
-        self._handle: QGraphicsEllipseItem | None = None
+        self.gaps = PreviewLine(view, z_value)
+        self.tip = PreviewHandles(view, z_value + 0.1)
 
         operation.preview_changed.connect(self._update_preview)
 
@@ -124,9 +125,7 @@ class JunctionTool(MapTool):
             self._dragging_tip = False
             return True
 
-        self._end_pan()
-
-        return True
+        return super().mouse_release(event)
 
     def cancel(self) -> bool:
         self._dragging = self._dragging_tip = False
@@ -153,100 +152,41 @@ class JunctionTool(MapTool):
             "Press on a road and drag towards the yard to place a junction, Esc cancels"
         )
 
-    def cursor_at(self, view_position: QPoint) -> Qt.CursorShape:
-        if self._pan.is_dragging:
-            return Qt.ClosedHandCursor
-
+    def hover_cursor(self, view_position: QPoint) -> Qt.CursorShape:
         if self.operation.is_bending:
             return Qt.SizeAllCursor if self._is_on_handle(view_position) else Qt.ArrowCursor
 
         if self._dragging or self.operation.is_following:
             return Qt.CrossCursor
 
-        if self._connection_at(view_position) is not None:
-            return Qt.CrossCursor
-
-        return Qt.OpenHandCursor
+        return Qt.CrossCursor if self._connection_at(view_position) else Qt.OpenHandCursor
 
     def _is_on_handle(self, view_position: QPoint) -> bool:
         preview = self.operation.preview
 
-        if preview is None:
-            return False
-
-        tip = self.view.mapFromScene(QPointF(*preview.stem[-1][:2]))
-
-        return math.dist((tip.x(), tip.y()), (view_position.x(), view_position.y())) <= (
-            self.HANDLE_RADIUS + 3
-        )
+        return preview is not None and self.tip.is_at(preview.stem[-1][:2], view_position)
 
     def _update_preview(self):
         preview = self.operation.preview
-        path = QPainterPath()
+        gaps = self.operation.gaps
 
-        if preview is not None:
-            for line in preview.plan.paths():
-                path.moveTo(*line[0])
+        if gaps:
+            self.gaps.show(path_through(gaps), BLOCKED_COLOR, 2.5)
+        else:
+            self.gaps.hide()
 
-                for point in line[1:]:
-                    path.lineTo(*point)
+        if preview is None:
+            self.preview.hide()
+            self.tip.hide()
+            return
 
-            for index in range(2 if preview.gap > 0 else 1):
-                points = [
-                    lane_poses(pose, preview.gap)[index][:2] if preview.gap > 0 else pose[:2]
-                    for pose in preview.stem
-                ]
-                path.moveTo(*points[0])
-
-                for point in points[1:]:
-                    path.lineTo(*point)
+        if preview.gap > 0:
+            stems = zip(*(lane_poses(pose, preview.gap) for pose in preview.stem), strict=True)
+        else:
+            stems = [preview.stem]
 
         color = QColor(*self._color_provider())
-        pen = QPen(color, 2.5)
-        pen.setCosmetic(True)
-        item = self._item = self._path_item(self._item)
-        item.setPen(pen)
-        item.setPath(path)
-        item.setVisible(preview is not None)
-
-        gaps = QPainterPath()
-
-        for a, b in self.operation.gaps:
-            gaps.moveTo(*a)
-            gaps.lineTo(*b)
-
-        gap_pen = QPen(BLOCKED_COLOR, 2.5, Qt.DashLine)
-        gap_pen.setCosmetic(True)
-        self._gap_item = self._path_item(self._gap_item)
-        self._gap_item.setPen(gap_pen)
-        self._gap_item.setPath(gaps)
-        self._gap_item.setVisible(not gaps.isEmpty())
-
-        handle = self._handle_item()
-        handle.setPen(pen)
-        handle.setVisible(preview is not None and self.operation.is_bending)
-
-        if preview is not None:
-            handle.setPos(*preview.stem[-1][:2])
-
-    def _path_item(self, item: QGraphicsPathItem | None) -> QGraphicsPathItem:
-        """The item, created again if loading data deleted it."""
-
-        if not is_alive_in_scene(item, self.view.scene()):
-            item = QGraphicsPathItem()
-            item.setZValue(self._z_value)
-            item.setAcceptedMouseButtons(Qt.NoButton)
-            self.view.scene().addItem(item)
-
-        return item
-
-    def _handle_item(self) -> QGraphicsEllipseItem:
-        if not is_alive_in_scene(self._handle, self.view.scene()):
-            radius = self.HANDLE_RADIUS
-            self._handle = QGraphicsEllipseItem(-radius, -radius, 2 * radius, 2 * radius)
-            self._handle.setFlag(QGraphicsItem.ItemIgnoresTransformations)
-            self._handle.setZValue(self._z_value + 0.1)
-            self._handle.setAcceptedMouseButtons(Qt.NoButton)
-            self.view.scene().addItem(self._handle)
-
-        return self._handle
+        path = path_through([*preview.plan.paths(), *stems])
+        self.preview.show(path, color, 2.5, Qt.SolidLine)
+        tips = [preview.stem[-1][:2]] if self.operation.is_bending else []
+        self.tip.show(tips, lambda _: (QPen(color, 2.5), False))

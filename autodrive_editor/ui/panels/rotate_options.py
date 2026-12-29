@@ -1,7 +1,8 @@
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QWidget
 
 from autodrive_editor.i18n import tr
+from autodrive_editor.ui.controls.inputs import number_box, option_row
 
 
 class RotateOptionsWidget(QWidget):
@@ -12,16 +13,13 @@ class RotateOptionsWidget(QWidget):
     def __init__(self, snap_angle: float, parent=None):
         super().__init__(parent)
 
-        self.snap_angle_box = QDoubleSpinBox(self)
-        self.snap_angle_box.setRange(0.1, 180.0)
-        self.snap_angle_box.setDecimals(1)
-        self.snap_angle_box.setSuffix("°")
-        self.snap_angle_box.setToolTip(tr("Step while Shift is held during rotating"))
-        self.snap_angle_box.setValue(snap_angle)
-        self.snap_angle_box.valueChanged.connect(self.snap_angle_changed.emit)
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(QLabel(tr("Snap step (Shift):"), self))
-        layout.addWidget(self.snap_angle_box)
-        layout.addStretch(1)
+        self.snap_angle_box = number_box(
+            snap_angle,
+            0.1,
+            180.0,
+            tr("Step while Shift is held during rotating"),
+            suffix="°",
+            step=1.0,
+        )
+        self.snap_angle_box.valueChanged.connect(self.snap_angle_changed)
+        option_row((tr("Snap step (Shift):"), self.snap_angle_box), parent=self)

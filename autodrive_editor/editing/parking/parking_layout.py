@@ -232,32 +232,35 @@ def silo_drive_through(settings: ParkingSettings) -> bool:
     return settings.silo and settings.mode == ParkingMode.DRIVE_THROUGH
 
 
+# Settings a template keeps as they are, with their types.
+TEMPLATE_FIELDS = {
+    "open_side": str,
+    "bays": int,
+    "left_offset": float,
+    "right_offset": float,
+    "back_offset": float,
+    "positions": int,
+    "position_spacing": float,
+    "silo": bool,
+}
+
+
 def template_values(settings: ParkingSettings) -> dict:
     """The settings a template keeps, as plain values for storing: everything but the line
     directions and the marker names, which depend on the location."""
 
+    values = {name: getattr(settings, name) for name in TEMPLATE_FIELDS}
     line = settings.bay_line
 
-    return {
+    return values | {
         "mode": settings.mode.value,
-        "open_side": settings.open_side,
-        "bays": settings.bays,
-        "left_offset": settings.left_offset,
-        "right_offset": settings.right_offset,
-        "back_offset": settings.back_offset,
         "gaps": list(settings.gaps),
-        "positions": settings.positions,
-        "position_spacing": settings.position_spacing,
-        "silo": settings.silo,
-        "bay_line": None
-        if line is None
-        else {
-            "segments": list(line.segments),
-            "turn": list(line.turn),
-            "entry_node": line.entry_node,
-            "exit_node": line.exit_node,
-        },
+        "bay_line": line and {name: _plain(value) for name, value in vars(line).items()},
     }
+
+
+def _plain(value):
+    return list(value) if isinstance(value, tuple) else value
 
 
 def from_template(values: dict) -> ParkingSettings:
@@ -265,25 +268,24 @@ def from_template(values: dict) -> ParkingSettings:
 
     try:
         line = values["bay_line"]
+        # Older templates lack these fields.
+        values = {
+            "positions": 1,
+            "position_spacing": DEFAULT_POSITION_SPACING,
+            "silo": False,
+        } | values
+        plain = {name: kind(values[name]) for name, kind in TEMPLATE_FIELDS.items()}
         settings = ParkingSettings(
             mode=ParkingMode(values["mode"]),
-            open_side=values["open_side"],
-            bays=int(values["bays"]),
-            left_offset=float(values["left_offset"]),
-            right_offset=float(values["right_offset"]),
-            back_offset=float(values["back_offset"]),
             gaps=tuple(float(gap) for gap in values["gaps"]),
-            positions=int(values.get("positions", 1)),
-            position_spacing=float(values.get("position_spacing", DEFAULT_POSITION_SPACING)),
-            silo=bool(values.get("silo", False)),
-            bay_line=None
-            if line is None
-            else BayLine(
+            bay_line=line
+            and BayLine(
                 tuple(float(segment) for segment in line["segments"]),
                 tuple(float(step) for step in line["turn"]),
                 int(line["entry_node"]),
                 int(line["exit_node"]),
             ),
+            **plain,
         )
     except (KeyError, TypeError) as error:
         raise ValueError(f"Invalid template: {error}") from error
@@ -379,15 +381,20 @@ def bay_centers(frame: ShedFrame, settings: ParkingSettings) -> list[float]:
     return centers
 
 
+def marker_names(settings: ParkingSettings, index: int = 0) -> list[tuple[str, str]]:
+    """The (name, group) of the markers of the shed at the index; the numbers run on from shed
+    to shed."""
+
+    count = marker_count(settings)
+    first = settings.start_number + index * count
+
+    return [(f"{settings.marker_name} {n}", settings.group) for n in range(first, first + count)]
+
+
 def plan_parking(frame: ShedFrame, settings: ParkingSettings) -> PlannedPiece:
     """The network of all bays and their shared entry and exit lines."""
 
-    first = settings.start_number
-    names = [
-        (f"{settings.marker_name} {number}", settings.group)
-        for number in range(first, first + marker_count(settings))
-    ]
-    network, entry_nodes, exit_nodes = plan_bays(frame, settings, names)
+    network, entry_nodes, exit_nodes = plan_bays(frame, settings, marker_names(settings))
     add_lines(network, settings, entry_nodes, exit_nodes)
 
     return network
@@ -397,15 +404,7 @@ def plan_sheds(areas: list[IndoorArea], settings: ParkingSettings) -> PlannedPie
     """The bays of the picked sheds as map points; neighbours share the lines. The marker numbers
     run on from shed to shed in the order of the rows."""
 
-    count = marker_count(settings)
-
-    def names(index: int, area: IndoorArea) -> list[tuple[str, str]]:
-        first = settings.start_number + index * count
-        return [
-            (f"{settings.marker_name} {n}", settings.group) for n in range(first, first + count)
-        ]
-
-    return plan_rows(areas, settings, names)
+    return plan_rows(areas, settings, lambda index, area: marker_names(settings, index))
 
 
 def rows(areas: list[IndoorArea], side: str) -> list[list[IndoorArea]]:
@@ -518,7 +517,7 @@ def plan_bays(
 
     network = PlannedPiece()
     entry_nodes, exit_nodes = [], []
-    marker_names = iter(names)
+    numbered = iter(names)
 
     for a in bay_centers(frame, settings):
         if settings.mode == ParkingMode.BACK_IN:
@@ -527,7 +526,7 @@ def plan_bays(
         else:
             markers, entry, exit_ = _drive_through_bay(network, frame, settings, a)
 
-        network.markers += [(marker, *next(marker_names)) for marker in markers]
+        network.markers += [(marker, *next(numbered)) for marker in markers]
         entry_nodes.append(entry)
         exit_nodes.append(exit_)
 

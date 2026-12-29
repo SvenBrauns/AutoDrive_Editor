@@ -4,15 +4,6 @@ from autodrive_editor.model.connections import ConnectionType
 from autodrive_editor.rendering.visibility import Visibility
 
 
-def test_everything_is_shown_by_default_except_node_ids():
-    visibility = Visibility()
-
-    assert not visibility.node_ids
-    assert not visibility.hidden_selectable
-    assert visibility.nodes and visibility.markers and visibility.parking
-    assert all(visibility.shows_connection(kind) for kind in ConnectionType)
-
-
 @pytest.mark.parametrize("kind", list(ConnectionType))
 def test_each_connection_type_has_its_own_switch(kind):
     visibility = Visibility(**{f"{kind.value}_connections": False})

@@ -10,9 +10,7 @@ from autodrive_editor.file_io.autodrive_xml import AutoDriveXmlReader
 def move_node(window, node_id, x):
     data = window.project_coordinator.autodrive_data
     node = data.nodes[node_id]
-    window.edit_history.push(
-        MoveNodesCommand(data, {node_id: (node.x, node.y, node.z)}, {node_id: (x, node.y, node.z)})
-    )
+    window.edit_history.push(MoveNodesCommand(data, {node_id: (x, node.y, node.z)}))
 
 
 def node_x(window, node_id):

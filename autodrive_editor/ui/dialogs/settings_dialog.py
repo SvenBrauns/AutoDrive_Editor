@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from autodrive_editor.i18n import LANGUAGES, tr
 from autodrive_editor.settings.app_settings import AppSettings
 from autodrive_editor.ui.actions.shortcuts import ShortcutRegistry
+from autodrive_editor.ui.controls.inputs import ok_cancel_buttons
 from autodrive_editor.ui.dialogs.folder_settings_widget import FolderSettingsWidget
 from autodrive_editor.ui.dialogs.generator_settings_widget import GeneratorSettingsWidget
 from autodrive_editor.ui.dialogs.maps_widget import MapsWidget
@@ -102,11 +103,7 @@ class SettingsDialog(QDialog):
         self.tabs.addTab(self.generators, tr("Generators"))
         self.tabs.addTab(self.shortcuts, tr("Shortcuts"))
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self
-        )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        buttons = ok_cancel_buttons(self)
         self.ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.generators.changed.connect(
             lambda: self.ok_button.setEnabled(self.generators.problem() is None)

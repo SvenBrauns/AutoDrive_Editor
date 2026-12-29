@@ -26,12 +26,6 @@ def test_rejects_non_positive_tile_size():
         NodeSpatialIndex(tile_size=0)
 
 
-def test_build_counts_nodes():
-    index = build_index([(0, 0), (500, 500), (-500, -500)])
-
-    assert index.node_count == 3
-
-
 def test_rect_query_returns_only_nodes_inside():
     index = build_index([(10, 10), (150, 10), (10, 150), (-50, -50)])
 

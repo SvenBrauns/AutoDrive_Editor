@@ -22,12 +22,9 @@ from itertools import combinations, pairwise
 
 from autodrive_editor.editing.junctions.junction import (
     LANE_GAP,
-    MIN_RADIUS,
-    RADIUS_STEP,
-    SAMPLE,
-    _turns_little,
 )
 from autodrive_editor.editing.junctions.junction_box import BOX_MARGIN
+from autodrive_editor.editing.junctions.junction_curves import SAMPLE, tighter_radii
 from autodrive_editor.editing.parallel_lane import ParallelLaneError, offset_polyline
 from autodrive_editor.editing.planned_piece import PlannedPiece
 from autodrive_editor.editing.roads.road_centre import RoadPiece, road_pieces
@@ -40,11 +37,16 @@ from autodrive_editor.editing.roads.road_graph import (
     RoadGraph,
     _between,
     _intersection,
+    close_by,
+    distance_to_line,
     flat_distance,
+    heading_to,
     length,
     lerp,
+    point_at,
+    share_along,
 )
-from autodrive_editor.editing.routes.dubins import shortest_path
+from autodrive_editor.editing.routes.dubins import gentle_path
 from autodrive_editor.editing.stations.yard_road import road_points
 from autodrive_editor.i18n import tr
 from autodrive_editor.model.connections import ConnectionType
@@ -315,14 +317,14 @@ def _plan_box(
     if not 3 <= len(arms) <= 4 or not all(pieces[arm.piece].two_way for arm in arms):
         return None
     outward = [_outward(pieces[arm.piece].points, arm.at_end) for arm in arms]
-    headings = [_heading(line[0], _point_at(line, ARM_HEADING)) for line in outward]
+    headings = [heading_to(line[0], point_at(line, ARM_HEADING)[0]) for line in outward]
     centre = _meeting_point([line[0] for line in outward], headings)
     if centre is None or flat_distance(centre, _middle(graph, group)) > JUNCTION_SPAN:
         return None
     for arm, line in zip(arms, outward, strict=True):
         # The direction to the arm's end; the arm's own one if the end lies at the centre.
         far = line[0] if flat_distance(centre, line[0]) >= 1.0 else line[-1]
-        arm.heading = _heading(centre, far)
+        arm.heading = heading_to(centre, far)
     order = sorted(arm.heading % math.tau for arm in arms)
     turns = [(b - a) % math.tau for a, b in zip(order, order[1:] + order[:1], strict=True)]
     if min(turns) < math.radians(MIN_ARM_ANGLE):
@@ -366,16 +368,6 @@ def _cross(o, a, b) -> float:
 def _outward(points, at_end: bool) -> list[Point3]:
     """The piece's points from its end at the junction outward."""
     return list(points[::-1] if at_end else points)
-
-
-def _point_at(points: list[Point3], distance: float) -> Point3:
-    walked = 0.0
-    for a, b in pairwise(points):
-        step = flat_distance(a, b)
-        if step > 0 and walked + step >= distance:
-            return lerp(a, b, (distance - walked) / step)
-        walked += step
-    return points[-1]
 
 
 def _meeting_point(points: list[Point3], headings: list[float]) -> Point3 | None:
@@ -462,7 +454,7 @@ def _box_lanes(box: _Box, ends: list[tuple[Point3, Point3]]) -> list[_Lane]:
     lanes = []
     for r, road in enumerate(box.roads):
         first_in = ends[road[0]][0]
-        nearer = min((2 * r, 2 * r + 1), key=lambda k: _distance_to(box.lines[k], first_in))
+        nearer = min((2 * r, 2 * r + 1), key=lambda k: distance_to_line(first_in, box.lines[k]))
         for k in (2 * r, 2 * r + 1):
             stops = [x for p, q, x in box.crossings if k in (p, q)]
             stops.sort(key=lambda x, line=box.lines[k]: _position(line, x))
@@ -492,23 +484,14 @@ def _box_lanes(box: _Box, ends: list[tuple[Point3, Point3]]) -> list[_Lane]:
     return lanes
 
 
-def _distance_to(points: list[Point3], point: Point3) -> float:
-    """Flat distance from the point to the line."""
-    return min(
-        flat_distance(point, lerp(a, b, min(1.0, max(0.0, _along(a, b, point[0], point[2])))))
-        for a, b in pairwise(points)
-    )
-
-
 def _corner(start: Point3, start_heading: float, goal: Point3, goal_heading: float):
     """An arc from the lane end into the box to the lane start out of it, at BOX_MARGIN or
     tighter down to MIN_RADIUS; None if none fits."""
-    radius = BOX_MARGIN
-    while radius >= MIN_RADIUS - 1e-9:
-        path = shortest_path(
+    for radius in tighter_radii(BOX_MARGIN):
+        path = gentle_path(
             (start[0], start[2], start_heading), (goal[0], goal[2], goal_heading), radius
         )
-        if path is not None and _turns_little(path, start_heading, goal_heading, radius):
+        if path is not None:
             poses = path.sample(SAMPLE)
             count = len(poses) - 1
             points = [
@@ -517,7 +500,6 @@ def _corner(start: Point3, start_heading: float, goal: Point3, goal_heading: flo
             ]
             points[0], points[-1] = start, goal
             return points
-        radius -= RADIUS_STEP
     return None
 
 
@@ -525,7 +507,7 @@ def _position(points, point: Point3) -> float:
     """Where the point lies along the lane: segment index plus the share along it."""
     best = None
     for j, (a, b) in enumerate(pairwise(points)):
-        t = min(1.0, max(0.0, _along(a, b, point[0], point[2])))
+        t = share_along(point, a, b)
         q = lerp(a, b, t)
         d = flat_distance(q, point) + (0 if abs(q[1] - point[1]) <= SAME_LEVEL else math.inf)
         if best is None or d < best[0]:
@@ -554,12 +536,8 @@ def _offset(points: list[Point3], distance: float) -> list[Point3]:
     return [(x, p[1], z) for (x, z), p in zip(flat, points, strict=True)]
 
 
-def _heading(a: Point3, b: Point3) -> float:
-    return math.atan2(b[2] - a[2], b[0] - a[0])
-
-
 def _end_heading(points: list[Point3], at_end: bool) -> float:
-    return _heading(points[-2], points[-1]) if at_end else _heading(points[0], points[1])
+    return heading_to(points[-2], points[-1]) if at_end else heading_to(points[0], points[1])
 
 
 def _snap_ends(lanes: list[_Lane]) -> list[tuple[int, bool, Point3, bool]]:
@@ -577,9 +555,7 @@ def _snap_ends(lanes: list[_Lane]) -> list[tuple[int, bool, Point3, bool]]:
             fixed_ends.add(lane.points[-1][0], lane.points[-1][2], (i, True))
 
     def close(p: Point3, q: Point3 | None) -> bool:
-        return (
-            q is not None and flat_distance(p, q) <= SNAP_REACH and abs(p[1] - q[1]) <= SAME_LEVEL
-        )
+        return q is not None and close_by(p, q, SNAP_REACH)
 
     def best(point, heading, wanted_end, exclude, grid, lanes_ok):
         found = []
@@ -661,7 +637,7 @@ def _add_lanes(piece: PlannedPiece, lanes: list[_Lane], joins, spacing: float) -
     def node(point: Point3) -> int:
         for index in nodes.near(point[0], point[2]):
             q = piece.points[index]
-            if flat_distance(point, q) <= NODE_SNAP and abs(point[1] - q[1]) <= SAME_LEVEL:
+            if close_by(point, q, NODE_SNAP):
                 return index
         index = piece.add(*point)
         nodes.add(point[0], point[2], index)
@@ -695,7 +671,7 @@ def _with_heights(flat: list[tuple[float, float]], lane: _Lane, spacing: float) 
             if j > k and walked[j] - reached > 3 * spacing:
                 break
             a, b = points[j], points[j + 1]
-            t = min(1.0, max(0.0, _along(a, b, x, z)))
+            t = share_along((x, 0.0, z), a, b)
             d = math.hypot(a[0] + t * (b[0] - a[0]) - x, a[2] + t * (b[2] - a[2]) - z)
             if best is None or d < best[0]:
                 best = (d, j, t, a[1] + t * (b[1] - a[1]))
@@ -703,9 +679,3 @@ def _with_heights(flat: list[tuple[float, float]], lane: _Lane, spacing: float) 
         reached = walked[k] + t * (walked[k + 1] - walked[k])
         result.append((x, height, z))
     return result
-
-
-def _along(a: Point3, b: Point3, x: float, z: float) -> float:
-    dx, dz = b[0] - a[0], b[2] - a[2]
-    squared = dx * dx + dz * dz
-    return ((x - a[0]) * dx + (z - a[2]) * dz) / squared if squared else 1.0

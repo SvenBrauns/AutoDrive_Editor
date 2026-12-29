@@ -3,6 +3,7 @@ import os
 import pytest
 from costmap_helpers import make_costmap
 from field_ground_helpers import ground_file_bytes
+from outline_helpers import bounds
 
 from autodrive_editor.editing.edit_context import EditContext
 from autodrive_editor.editing.edit_history import EditHistory
@@ -43,11 +44,6 @@ class Fixture:
 @pytest.fixture
 def setup(tmp_path):
     return Fixture(tmp_path)
-
-
-def bounds(ring):
-    xs, zs = zip(*ring, strict=True)
-    return min(xs), min(zs), max(xs), max(zs)
 
 
 def test_a_click_creates_a_closed_one_way_ring_in_one_undo_step(setup):

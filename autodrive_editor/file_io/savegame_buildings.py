@@ -121,14 +121,12 @@ def read_savegame_buildings(
         counts[building_file] += 1
         name, category = building_type.name, building_type.category
 
-        result.areas += [
-            placed_area(points, placement, building_file, unique_id, name, category)
-            for points in areas
-        ]
-        result.silos += [
-            placed_area(points, placement, building_file, unique_id, name, category)
-            for points in silos
-        ]
+        for placed_areas, outlines in ((result.areas, areas), (result.silos, silos)):
+            placed_areas += [
+                placed_area(points, placement, building_file, unique_id, name, category)
+                for points in outlines
+            ]
+
         result.stops += [
             placed_stop(stop, placement, building_file, unique_id, name) for stop in stops
         ]

@@ -130,11 +130,7 @@ TEXTS = {
     "Invalid connection ID: {value}": "Ungültige Verbindungs-ID: {value}",
     "Game data not found: {path}": "Spieldaten nicht gefunden: {path}",
     "Unsupported heightmap image mode: {mode}": "Nicht unterstützter Heightmap-Bildmodus: {mode}",
-    "8-bit grayscale": "8-Bit-Graustufen",
-    "16-bit grayscale": "16-Bit-Graustufen",
-    "8-bit RGB encoded": "8-Bit-RGB-kodiert",
     "The heightmap was not found: {path}": "Die Heightmap wurde nicht gefunden: {path}",
-    "The heightmap has an invalid image size.": "Die Heightmap besitzt eine ungültige Bildgröße.",
     "The heightmap could not be opened: {error}": "Die Heightmap konnte nicht geöffnet werden: {error}",
     "The integer heightmap contains values outside the supported 16-bit range.": "Die Integer-Heightmap enthält Werte außerhalb des unterstützten 16-Bit-Bereichs.",
     "The heightmap must be a PNG file.": "Die Heightmap muss eine PNG-Datei sein.",
@@ -159,7 +155,6 @@ TEXTS = {
     "Measurement: {result}": "Messung: {result}",
     "Point B set": "Messpunkt B gesetzt",
     "The measuring line could not be aligned: {error}": "Messlinie konnte nicht ausgerichtet werden: {error}",
-    "Inactive": "Inaktiv",
     "Distance": "Abstand",
     "Angle": "Winkel",
     # model
@@ -181,10 +176,6 @@ TEXTS = {
     "The image file contains no readable image.": "Die Bilddatei enthält kein lesbares Bild.",
     "The image file could not be loaded again.": "Die Bilddatei konnte nicht erneut geladen werden.",
     "The map scale must be greater than 0.": "Der Kartenmaßstab muss größer als 0 sein.",
-    "No heightmap has been loaded.": "Es wurde keine Heightmap geladen.",
-    "Invalid raw heightmap value: {value}": "Ungültiger Heightmap-Rohwert: {value}",
-    "The height scale must be greater than 0.": "Der Height-Scale muss größer als 0 sein.",
-    "The heightmap format is not supported.": "Das Heightmap-Format wird nicht unterstützt.",
     "The heightmap must be at least 2 × 2 pixels.": "Die Heightmap muss mindestens 2 × 2 Pixel groß sein.",
     "The X coordinate {value} is outside the map.": "Die X-Koordinate {value} liegt außerhalb der Karte.",
     "The Z coordinate {value} is outside the map.": "Die Z-Koordinate {value} liegt außerhalb der Karte.",
@@ -336,7 +327,6 @@ TEXTS = {
     "Snap to grid on": "Einrasten am Raster an",
     "Snap off": "Einrasten aus",
     "The grid spacing could not be changed: {error}": "Rasterabstand konnte nicht geändert werden: {error}",
-    "Rotation": "Rotation",
     "Set the rotation and the rotation step": "Rotation und Rotationsraster einstellen",
     "0° means free rotation": "0° bedeutet stufenlose Rotation",
     "Angle:": "Winkel:",
@@ -750,9 +740,7 @@ TEXTS = {
     "Click waypoints; a drivable route is found through them": "Wegpunkte anklicken; eine befahrbare Route durch sie wird gesucht",
     "Find route adds routes in planning mode": "Route finden fügt Routen nur im Planungsmodus hinzu",
     "The route is still being searched": "Die Route wird noch gesucht",
-    "The route crosses obstacles (red). Move or add waypoints first": "Die Route kreuzt Hindernisse (rot). Zuerst Wegpunkte verschieben oder hinzufügen",
     "Route with {count} new nodes added": "Route mit {count} neuen Nodes hinzugefügt",
-    "No route found through the waypoints": "Keine Route durch die Wegpunkte gefunden",
     "Waypoints {first} and {second} are too close for the curve radius of {radius} m (red dashed). Move them apart": (
         "Die Wegpunkte {first} und {second} liegen zu nah für den Kurvenradius von {radius} m "
         "(rot gestrichelt). Weiter auseinander schieben"

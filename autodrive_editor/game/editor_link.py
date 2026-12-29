@@ -9,7 +9,6 @@
         network_<id>.xml             the editor, the network of a reload request
 """
 
-import os
 import re
 import shutil
 import struct
@@ -20,6 +19,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from autodrive_editor.file_io.atomic_write import write_atomic
 from autodrive_editor.file_io.savegame_vehicles import SavegameVehicle
 from autodrive_editor.i18n import tr
 
@@ -119,7 +119,7 @@ def write_request(
     for col, row, x, z in tiles:
         ET.SubElement(pictures, "tile", col=str(col), row=str(row), x=f"{x:g}", z=f"{z:g}")
 
-    _write_atomic(Path(directory) / "request.xml", ET.tostring(root, encoding="unicode"))
+    _write_request(directory, root)
 
 
 def network_file_name(request_id: int) -> str:
@@ -144,14 +144,14 @@ def write_reload_request(
         if new != old:
             ET.SubElement(reload, "marker", old=str(old), new=str(new or 0))
 
-    _write_atomic(Path(directory) / "request.xml", ET.tostring(root, encoding="unicode"))
+    _write_request(directory, root)
 
 
 def write_vehicles_request(directory: Path, request_id: int, map_id: str, savegame: str):
     """Asks the game for its vehicles and their parking positions."""
 
     root = _request(request_id, "vehicles", map_id, savegame)
-    _write_atomic(Path(directory) / "request.xml", ET.tostring(root, encoding="unicode"))
+    _write_request(directory, root)
 
 
 def write_park_request(
@@ -165,7 +165,7 @@ def write_park_request(
     for unique_id, marker in parks.items():
         ET.SubElement(park, "vehicle", uniqueId=unique_id, marker=str(marker or 0))
 
-    _write_atomic(Path(directory) / "request.xml", ET.tostring(root, encoding="unicode"))
+    _write_request(directory, root)
 
 
 def _request(request_id: int, kind: str, map_id: str, savegame: str) -> ET.Element:
@@ -272,7 +272,7 @@ def _reload_info(element: ET.Element | None) -> ReloadInfo | None:
 
 
 def write_cancel(directory: Path, request_id: int):
-    _write_atomic(Path(directory) / f"cancel_{request_id}", "")
+    write_atomic(Path(directory) / f"cancel_{request_id}", b"")
 
 
 def clean_up(directory: Path):
@@ -292,7 +292,5 @@ def clean_up(directory: Path):
             path.unlink(missing_ok=True)
 
 
-def _write_atomic(path: Path, text: str):
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
-    os.replace(temporary, path)
+def _write_request(directory: Path, root: ET.Element):
+    write_atomic(Path(directory) / "request.xml", ET.tostring(root, encoding="unicode").encode())

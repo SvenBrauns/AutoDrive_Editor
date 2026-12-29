@@ -137,9 +137,6 @@ class MapView(QGraphicsView):
         return self._tools[self._interaction_mode]
 
     def register_tool(self, interaction_mode: InteractionMode, tool: MapTool):
-        if not isinstance(tool, MapTool):
-            raise TypeError("Invalid tool.")
-
         if interaction_mode == self._interaction_mode:
             self.active_tool.deactivate()
 
@@ -274,12 +271,9 @@ class MapView(QGraphicsView):
         self._rotation_controller.set_rotation_step(rotation_step)
 
     def reset_view_rotation(self):
-        self._rotation_controller.reset_rotation()
+        self._rotation_controller.set_exact_rotation_angle(0.0)
 
     def set_interaction_mode(self, interaction_mode: InteractionMode):
-        if not isinstance(interaction_mode, InteractionMode):
-            raise TypeError("Invalid interaction mode.")
-
         if interaction_mode == self._interaction_mode:
             return
 
@@ -332,15 +326,14 @@ class MapView(QGraphicsView):
         self._zoom_controller.notify_transform_changed()
 
     def wheelEvent(self, event: QWheelEvent):
-        zoom_handled = self._zoom_controller.zoom_by_wheel_delta(
-            wheel_delta=(event.angleDelta().y()), view_position=(event.position().toPoint())
-        )
+        wheel_delta = event.angleDelta().y()
 
-        if zoom_handled:
-            event.accept()
-
-        else:
+        if wheel_delta == 0:
             event.ignore()
+            return
+
+        self._zoom_controller.zoom_step(wheel_delta > 0, event.position().toPoint())
+        event.accept()
 
     def resizeEvent(self, event: QResizeEvent):
         corner = self.mapToScene(QPoint(0, 0))

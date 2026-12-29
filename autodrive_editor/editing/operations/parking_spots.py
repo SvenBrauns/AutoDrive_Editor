@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from autodrive_editor.editing.edit_context import EditContext, EditOperation
+from autodrive_editor.editing.parking.bunker_silo import plan_silos
 from autodrive_editor.editing.parking.parking_layout import ParkingSettings, plan_sheds
 from autodrive_editor.editing.planned_piece import push_piece
 from autodrive_editor.file_io.savegame_sheds import IndoorArea
@@ -22,31 +23,51 @@ class ParkingSpotOperation(EditOperation):
         self.ask_settings = ask_settings
 
     def create_for(self, areas: list[IndoorArea]) -> bool:
-        autodrive_data = self.autodrive_data_provider()
+        autodrive_data = self.editable_data()
 
-        if autodrive_data is None or self.edit_history.history_locked or not areas:
+        if autodrive_data is None or not areas:
             return False
 
-        if len({area.building_file for area in areas}) > 1:
-            self.status_changed.emit(MIXED_TYPES_TEXT)
+        if problem := self._problem(areas):
+            self.status_changed.emit(problem)
             return False
 
         settings = self.ask_settings(areas, autodrive_data)
 
-        return settings is not None and self.create(areas, settings)
+        if settings is None:
+            return False
 
-    def create(self, areas: list[IndoorArea], settings: ParkingSettings) -> bool:
-        piece = plan_sheds(areas, settings)
-        push_piece(
-            self.edit_history, self.autodrive_data_provider(), piece, tr("Create parking spots")
-        )
-
-        self.status_changed.emit(
-            tr(
-                "{count} parking spots created; the line ends still need to be connected to the "
-                "network",
-                count=len(piece.markers),
-            )
-        )
+        piece, text, message = self._plan(areas, settings)
+        push_piece(self.edit_history, autodrive_data, piece, text)
+        self.status_changed.emit(message)
 
         return True
+
+    def _problem(self, areas: list[IndoorArea]) -> str | None:
+        return MIXED_TYPES_TEXT if len({area.building_file for area in areas}) > 1 else None
+
+    def _plan(self, areas: list[IndoorArea], settings: ParkingSettings):
+        piece = plan_sheds(areas, settings)
+        message = tr(
+            "{count} parking spots created; the line ends still need to be connected to the "
+            "network",
+            count=len(piece.markers),
+        )
+
+        return piece, tr("Create parking spots"), message
+
+
+class BunkerSiloOperation(ParkingSpotOperation):
+    """Creates the lanes of picked bunker silos in one undo step."""
+
+    def _problem(self, areas: list[IndoorArea]) -> None:
+        return None
+
+    def _plan(self, areas: list[IndoorArea], settings: ParkingSettings):
+        piece = plan_silos(areas, settings)
+        message = tr(
+            "{count} silo lanes created; the line ends still need to be connected to the network",
+            count=len(piece.markers),
+        )
+
+        return piece, tr("Create silo lanes"), message

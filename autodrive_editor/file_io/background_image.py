@@ -50,10 +50,13 @@ def load_background_pixmap(file_path) -> QPixmap:
     else:
         image = image.convert("RGBA")
 
-    width, height = image.size
+    return pixmap_of(image)
+
+
+def pixmap_of(image: Image.Image) -> QPixmap:
+    """The RGBA image as a Qt pixmap."""
+
     data = image.tobytes("raw", "RGBA")
 
     # copy() detaches the QImage from the Python bytes object.
-    qimage = QImage(data, width, height, QImage.Format.Format_RGBA8888).copy()
-
-    return QPixmap.fromImage(qimage)
+    return QPixmap.fromImage(QImage(data, *image.size, QImage.Format.Format_RGBA8888).copy())

@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMessageBox, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from autodrive_editor.file_io.map_mod import BASE_MAP_SIZE
 from autodrive_editor.game import editor_link
@@ -18,7 +18,7 @@ from autodrive_editor.game.savegame_info import SavegameInfo, read_savegame_info
 from autodrive_editor.i18n import tr
 from autodrive_editor.terrain.game_picture import PICTURE_FOLDER, GamePicture, PictureGrid
 from autodrive_editor.terrain.picture_capture import PictureCapture, estimate, whole_map_tiles
-from autodrive_editor.ui.dialogs.messages import APP_TITLE, inform
+from autodrive_editor.ui.dialogs.messages import confirm, inform
 from autodrive_editor.ui.dialogs.picture_capture_dialog import PictureCaptureDialog, minutes
 from autodrive_editor.ui.tools.picture_refresh_tool import PictureRefreshTool
 
@@ -157,15 +157,7 @@ class PictureCaptureController(QObject):
         if not self.running:
             return True
 
-        answer = QMessageBox.question(
-            self.window,
-            APP_TITLE,
-            tr("A game picture capture is running. Cancel it?"),
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No,
-        )
-
-        if answer != QMessageBox.Yes:
+        if not confirm(self.window, tr("A game picture capture is running. Cancel it?")):
             return False
 
         QApplication.setOverrideCursor(Qt.WaitCursor)

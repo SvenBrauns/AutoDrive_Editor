@@ -76,6 +76,17 @@ class GenerateTool(MapTool):
 
     def mouse_press(self, event: QMouseEvent) -> bool:
         self._start_planning()
+
+        # The planning bar that may have come up moved the map under the pointer.
+        event = QMouseEvent(
+            event.type(),
+            self.view.viewport().mapFromGlobal(event.globalPosition()),
+            event.globalPosition(),
+            event.button(),
+            event.buttons(),
+            event.modifiers(),
+        )
+
         return self.current.mouse_press(event)
 
     def mouse_move(self, event: QMouseEvent) -> bool:
