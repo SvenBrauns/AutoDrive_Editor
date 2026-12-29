@@ -42,6 +42,7 @@ autodrive_editor/
     routes/     Find route: route finder on the drivability map, Dubins paths, route geometry,
                 nodes of found routes, rules where new pieces meet the network
     junctions/  junction templates and the junction box
+    fields/     field rings: field outlines from the savegame's ground map, offset rings
     parking/    parking spots in sheds, bunker silos
     stations/   lanes and markers for station stops, yard road, fill type names
     roads/      road network generator: road graph from the traffic lanes, centre lines,

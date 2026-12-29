@@ -212,6 +212,7 @@ Ein weiterer Klick auf den Planungsknopf, das Öffnen einer anderen Datei oder d
 | [Straßen](#straßen) | AutoDrive-Straßen entlang der Verkehrsspuren der Karte | ein Savegame |
 | [Parkplätze](#parkplätze) | Parkplätze mit Markern in Hallen | ein Savegame |
 | [Fahrsilos](#fahrsilos) | Spuren mit Markern in Fahrsilos | ein Savegame |
+| [Feldring](#feldring) | einen Einbahn-Ring entlang eines Feldrandes | ein Savegame oder eine importierte Karte |
 
 Kurvenradius, Knotenabstand, Fahrzeugbreite und die Markermuster stellt man unter `Datei → Einstellungen → Generatoren` ein.
 
@@ -385,6 +386,28 @@ Der Dialog beginnt mit der Aufteilung des Silos:
 - **Silo** (bei mehreren Silos): welches Silo die Ansichten zeigen.
 
 Reihen benachbarter Silos teilen sich eine Zufahrts- und eine Abfahrtslinie, wie bei Hallen. Vorlagen gelten je Silotyp.
+
+### Feldring
+
+Legt einen Einbahn-Ring entlang eines Feldrandes an.
+
+1. Die Aufgabe **Feldring** wählen und die Optionen einstellen.
+2. Auf ein Feld zeigen: Sein Ring erscheint als gestrichelte Linie.
+3. Klicken, um ihn anzulegen, als ein Rückgängig-Schritt.
+4. Den Ring ans Netz anschließen, z. B. mit dem Werkzeug Verbinden.
+
+| Option | Bedeutung |
+| --- | --- |
+| Versatz | Abstand vom Feldrand: negativ ins Feld hinein (Standard -1,7 m), positiv außerhalb |
+| Richtung | Gegen den Uhrzeigersinn (Standard) oder im Uhrzeigersinn |
+| Abstand | Größter Abstand der Nodes, anfangs der aus den Einstellungen; in Kurven liegen sie enger |
+| Node-Typ | Subprio (Standard) oder Regular |
+
+**Geänderte Felder.** Die Felder werden aus dem Savegame gelesen. Zusammengelegte, vergrößerte, neue und entfernte Felder sind also so, wie sie beim letzten Speichern im Spiel waren. Nach einer Änderung im Spiel speichern; der Editor liest die Felder von selbst neu ein. Felder, die sich berühren, gelten als eines. Ohne Savegame werden die Umrisse der importierten Karte genommen, in denen solche Änderungen fehlen; die Statusleiste weist darauf hin.
+
+Ecken werden mit 6 m Radius abgerundet. Teile eines Feldes, die schmaler sind als etwa 12 m plus Versatz, bekommen keinen Ring; ein Feld mit schmaler Mitte kann deshalb zwei bekommen. Hindernisse werden nicht geprüft: Bei positivem Versatz auf Zäune, Bäume und Gräben neben dem Feld achten.
+
+> **Hinweis:** Zweimal auf ein Feld klicken legt den Ring zweimal an.
 
 ## Die Karte darunter
 
